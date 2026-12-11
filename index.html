@@ -136,8 +136,6 @@
 >
 
 <div class="record-toolbar">
-    <label for="recordTiming">Team records:</label>
-    <select id="recordTiming"><option value="through">Through selected week</option><option value="entering">Entering selected week</option></select>
     <button id="refreshRecords" type="button">Refresh records</button>
     <span id="recordStatus" role="status" aria-live="polite"></span>
 </div>
@@ -1791,8 +1789,6 @@ const recordRefreshMs = 5 * 60 * 1000;
 let recordView = null;
 let recordRequest = 0;
 let recordLoadingKey = null;
-const recordTiming = document.getElementById('recordTiming');
-recordTiming.value = localStorage.getItem('nflRecordTiming') === 'through' ? 'through' : 'entering';
 const recordStatus = document.getElementById('recordStatus');
 function normalizeRecordTeam(abbr) {
     const a = String(abbr || '').toLowerCase();
@@ -1831,21 +1827,21 @@ async function loadRecordWeek(season, week, force) {
     try { return await task; } finally { recordPending.delete(key); }
 }
 function paintTeamRecords() {
-    const key = `${currentSeason}-${currentWeek}-${recordTiming.value}`;
+    const key = `${currentSeason}-${currentWeek}`;
     document.querySelectorAll('.team-record').forEach(el => {
         const r = recordView?.key === key ? recordView.records[el.dataset.team] : null;
         el.textContent = r ? `${r[0]}-${r[1]}${r[2] ? '-'+r[2] : ''}` : '—';
     });
 }
 async function updateTeamRecords(force = false) {
-    const season = currentSeason, week = currentWeek, timing = recordTiming.value;
-    const key = `${season}-${week}-${timing}`;
+    const season = currentSeason, week = currentWeek;
+    const key = `${season}-${week}`;
     paintTeamRecords();
     if (!force && (recordLoadingKey === key || (recordView?.key === key && Date.now()-recordView.time < recordRefreshMs))) return;
     const request = ++recordRequest;
     recordLoadingKey = key;
     recordStatus.textContent = 'Updating records…';
-    const end = timing === 'entering' ? week-1 : week;
+    const end = week - 1;
     try {
         const results = [];
         for (let start=1; start<=end; start+=4) {
@@ -1873,7 +1869,6 @@ async function updateTeamRecords(force = false) {
         console.warn('NFL records:',error);
     } finally { if (request === recordRequest) recordLoadingKey = null; }
 }
-recordTiming.addEventListener('change',()=>{localStorage.setItem('nflRecordTiming',recordTiming.value);updateTeamRecords();});
 document.getElementById('refreshRecords').addEventListener('click',()=>updateTeamRecords(true));
 setInterval(()=>{if (!document.hidden) updateTeamRecords();},recordRefreshMs);
 document.addEventListener('visibilitychange',()=>{if (!document.hidden) updateTeamRecords();});
