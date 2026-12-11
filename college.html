@@ -401,6 +401,27 @@ button, select {
     .conference-cluster { gap: 7px; }
     .conference-cluster img { width: 38px; height: 31px; }
 }
+
+/* COLLEGE FOOTBALL TEAM RECORDS */
+
+.team-record {
+    font-size: 15px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: #94a3b8;
+    min-width: 55px;
+    text-align: center;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+@media (max-width: 600px) {
+    .team-record {
+        font-size: 11px;
+        min-width: 32px;
+    }
+}
+
 </style>
 </head>
 
@@ -567,6 +588,142 @@ function getMovement(teamId, currentRank) {
     return '<span class="movement same">—</span>';
 }
 
+const collegeScoreboardCache = new Map();
+let collegeRecordRequestId = 0;
+
+async function getCollegeWeekResults(season, week) {
+    const key = `${season}-${week}`;
+    const cached = collegeScoreboardCache.get(key);
+
+    if (cached && Date.now() - cached.timestamp < 300000) {
+        return cached.events;
+    }
+
+    const url =
+        "https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard" +
+        `?dates=${season}&seasontype=2&week=${week}&groups=80&limit=1000`;
+
+    const response = await fetch(url);
+
+    if (!response.ok) {
+        throw new Error("Could not retrieve college football results.");
+    }
+
+    const data = await response.json();
+
+    if (!Array.isArray(data.events)) {
+        throw new Error("Invalid scoreboard response.");
+    }
+
+    collegeScoreboardCache.set(key, {
+        timestamp: Date.now(),
+        events: data.events
+    });
+
+    return data.events;
+}
+
+async function updateCollegeRecords() {
+    const requestId = ++collegeRecordRequestId;
+    const season = currentSeason;
+    const week = currentWeek;
+
+    const records = {};
+
+    collegeTeams.forEach(team => {
+        records[team.id] = {
+            wins: 0,
+            losses: 0,
+            ties: 0
+        };
+    });
+
+    try {
+        const requests = [];
+
+        // Include Week 0 and every preceding week.
+        for (let w = 0; w < week; w++) {
+            requests.push(getCollegeWeekResults(season, w));
+        }
+
+        const weeklyResults = await Promise.all(requests);
+        const processedGames = new Set();
+
+        weeklyResults.flat().forEach(game => {
+            if (processedGames.has(game.id)) return;
+
+            const competition = game.competitions?.[0];
+
+            if (!competition?.status?.type?.completed) return;
+
+            if (game.season?.type !== undefined &&
+                Number(game.season.type) !== 2) return;
+
+            if (game.week?.number !== undefined &&
+                Number(game.week.number) >= week) return;
+
+            const competitors = competition.competitors;
+
+            if (!competitors || competitors.length !== 2) return;
+
+            const first = competitors[0];
+            const second = competitors[1];
+
+            const firstId = String(first.team.id);
+            const secondId = String(second.team.id);
+
+            const firstScore = Number(first.score);
+            const secondScore = Number(second.score);
+
+            if (first.score == null || second.score == null ||
+                first.score === "" || second.score === "" ||
+                !Number.isFinite(firstScore) ||
+                !Number.isFinite(secondScore)) return;
+
+            processedGames.add(game.id);
+
+            // Count games even when only one team is FBS.
+            if (firstScore > secondScore) {
+                if (records[firstId]) records[firstId].wins++;
+                if (records[secondId]) records[secondId].losses++;
+            } else if (secondScore > firstScore) {
+                if (records[secondId]) records[secondId].wins++;
+                if (records[firstId]) records[firstId].losses++;
+            } else {
+                if (records[firstId]) records[firstId].ties++;
+                if (records[secondId]) records[secondId].ties++;
+            }
+        });
+
+        if (requestId !== collegeRecordRequestId ||
+            season !== currentSeason ||
+            week !== currentWeek) return;
+
+        document.querySelectorAll(".team-record").forEach(element => {
+            const record = records[element.dataset.teamId];
+
+            if (!record) return;
+
+            element.textContent =
+                `${record.wins}-${record.losses}` +
+                (record.ties ? `-${record.ties}` : "");
+        });
+
+    } catch (error) {
+        console.error("College records unavailable:", error);
+
+        if (requestId !== collegeRecordRequestId) return;
+
+        document.querySelectorAll(".team-record").forEach(element => {
+            element.textContent = "—";
+        });
+    }
+}
+
+setInterval(updateCollegeRecords, 300000);
+
+
+
 function displayRankings() {
     document.getElementById("seasonSelect").value =
         String(currentSeason);
@@ -658,6 +815,15 @@ function displayRankings() {
         picker.appendChild(results);
         card.appendChild(picker);
 
+
+        // Display the team's win-loss record.
+        const record = document.createElement("span");
+        record.className = "team-record";
+        record.dataset.teamId = teamId || "";
+        record.textContent = teamId ? "—" : "";
+        record.title = "Record entering this week";
+        card.appendChild(record);
+
         const movement = document.createElement("div");
         movement.innerHTML = getMovement(teamId, i + 1);
         card.appendChild(movement);
@@ -698,6 +864,7 @@ function displayRankings() {
         setupCardDragging(card);
         container.appendChild(card);
     }
+    updateCollegeRecords();
 }
 
 function showTeamResults(index, input, menu) {
