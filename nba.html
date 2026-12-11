@@ -860,6 +860,12 @@ function generateGraphic() {
             
                 /* Optional win-loss labels, included in PNG only when enabled. */
                 .graphic-record { display: none; }
+                .show-records .team-card {
+                    height: 188px;
+                }
+                .show-records .team-logo {
+                    top: 51%;
+                }
                 .show-records .graphic-record {
                     display: flex;
                     position: absolute;
@@ -882,15 +888,6 @@ function generateGraphic() {
                     text-shadow: 0 2px 3px rgba(0,0,0,0.6);
                     white-space: nowrap;
                     font-variant-numeric: tabular-nums;
-                }
-                .show-records .compact-team {
-                    height: 100px;
-                }
-                .show-records .compact-team .graphic-record {
-                    left: 0;
-                    right: 0;
-                    height: 24px;
-                    font-size: 16px;
                 }
                 .graphic-record-toggle { display: inline-flex; align-items: center; gap: 8px;
                     color: #e2e8f0; background: #17243b; border: 1px solid #475569;
