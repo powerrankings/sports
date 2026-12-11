@@ -405,10 +405,34 @@ button, select {
 .toolbar button[hidden] { display:none; }
 .team-record { font-size:15px; font-weight:600; font-variant-numeric:tabular-nums; color:#94a3b8; min-width:55px; text-align:center; white-space:nowrap; flex-shrink:0; }
 @media(max-width:600px) { .team-record { font-size:11px; min-width:32px; } }
+
+/* Shared compact rankings navigation */
+.sport-tabs { display:flex; justify-content:center; gap:5px; width:max-content; max-width:100%; margin:0 auto 18px; padding:4px; background:#111e32; border:1px solid #304762; border-radius:10px; }
+.sport-tabs a { color:#aabbd3; text-decoration:none; font-size:13px; font-weight:700; padding:8px 22px; border-radius:6px; }
+.sport-tabs a:hover { background:#263c5d; color:white; }
+.sport-tabs a[aria-current="page"] { background:#3767a1; color:white; box-shadow:inset 0 0 0 1px #77aeef; }
+.rank-toolbar.controls-container, .rank-toolbar.toolbar { display:flex; flex-direction:column; align-items:stretch; gap:0; width:fit-content; max-width:100%; overflow:visible; box-sizing:border-box; padding:6px 9px; margin:12px auto 18px; }
+.rank-toolbar .toolbar-row { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:5px; padding:3px 0; }
+.rank-toolbar .toolbar-actions { border-top:1px solid #405574; margin-top:4px; padding-top:7px; }
+.rank-toolbar select { color:#fff; background:#243955; border:1px solid #466080; border-radius:7px; padding:8px 9px; font-size:13px; font-weight:600; max-width:100%; }
+.rank-toolbar #seasonSelect { font-size:14px; padding:7px 10px; }
+.rank-toolbar .toolbar-divider { display:block; height:23px; margin:0 4px; }
+.rank-toolbar .toolbar-menu { position:relative; }
+.rank-toolbar .toolbar-menu summary { list-style:none; cursor:pointer; display:flex; align-items:center; justify-content:center; border-radius:6px; padding:8px 10px; color:#fff; }
+.rank-toolbar .toolbar-menu summary::-webkit-details-marker { display:none; }
+.rank-toolbar .toolbar-menu summary:hover, .rank-toolbar .toolbar-menu[open] summary { background:#304563; }
+.rank-toolbar .toolbar-menu summary svg { width:18px; height:18px; }
+.rank-toolbar .toolbar-menu-panel { position:absolute; z-index:200; right:0; top:calc(100% + 7px); min-width:180px; padding:5px; border:1px solid #526783; border-radius:9px; background:#17243b; box-shadow:0 8px 24px #0008; }
+.rank-toolbar .toolbar-menu-panel button { display:flex; width:100%; justify-content:flex-start; text-align:left; padding:10px; }
+.rank-toolbar .toolbar-menu-panel button[hidden] { display:none; }
+.rank-toolbar .size-group { display:flex; gap:2px; background:#101b2d; border-radius:7px; padding:2px; }
+@media(max-width:600px) { .sport-tabs { margin-bottom:12px; } .sport-tabs a { padding:7px 19px; } .rank-toolbar .toolbar-row { gap:3px; } .rank-toolbar select { font-size:11px; padding:7px 5px; } .rank-toolbar .toolbar-menu-panel button { font-size:13px; } }
+
 </style>
 </head>
 
 <body>
+<nav class="sport-tabs" aria-label="Sports"><a href="index.html">NFL</a><a href="college.html" aria-current="page">CFB</a></nav>
 
 <header class="college-masthead">
     <div class="conference-cluster cluster-left" aria-label="ACC and Big Ten conferences">
@@ -428,7 +452,8 @@ button, select {
 
 <h2 id="weekTitle">Week 1 Rankings</h2>
 
-<div class="toolbar">
+<div class="toolbar rank-toolbar">
+  <div class="toolbar-row toolbar-navigation">
     <select id="seasonSelect" onchange="changeSeason()" title="Season">
         <option value="2026">2026</option>
         <option value="2027">2027</option>
@@ -437,21 +462,28 @@ button, select {
         <option value="2030">2030</option>
     </select>
     <span class="toolbar-divider"></span>
-    <button onclick="previousWeek()" title="Previous Week"><i data-lucide="chevron-left"></i></button>
+    <button onclick="previousWeek()" title="Previous Week" aria-label="Previous Week"><i data-lucide="chevron-left"></i></button>
     <span id="weekLabel">Week 1</span>
-    <button onclick="nextWeek()" title="Next Week"><i data-lucide="chevron-right"></i></button>
-    <span class="toolbar-divider"></span>
-    <button onclick="copyPreviousWeek()" title="Copy Previous Week's Rankings"><i data-lucide="copy"></i> Copy Last Week</button>
-    <button onclick="sortAlphabetically()" title="Sort Filled Teams Alphabetically"><i data-lucide="arrow-down-a-z"></i> A–Z</button>
-    <button id="top10Button" onclick="setRankingSize(10)">Top 10</button>
-    <button id="top25Button" onclick="setRankingSize(25)">Top 25</button>
-    <button id="seasonChangeButton" onclick="toggleSeasonChange()" title="Compare to the first ranked week" aria-pressed="false"><i data-lucide="trending-up"></i> <span id="seasonChangeLabel">Weekly Change</span></button>
-    <button onclick="setSeasonBaseline()" id="seasonBaselineButton" title="Choose the first intentionally ranked week" hidden>Set First Week</button>
+    <button onclick="nextWeek()" title="Next Week" aria-label="Next Week"><i data-lucide="chevron-right"></i></button>
+    <div class="size-group"><button id="top10Button" onclick="setRankingSize(10)">Top 10</button><button id="top25Button" onclick="setRankingSize(25)">Top 25</button></div>
+  </div>
+  <div class="toolbar-row toolbar-actions">
+    <button onclick="copyPreviousWeek()" title="Copy Previous Week's Rankings"><i data-lucide="copy"></i> Copy Previous</button>
+    <button onclick="sortAlphabetically()" title="Sort Alphabetically"><i data-lucide="arrow-down-a-z"></i> A–Z</button>
+    <select id="seasonChangeButton" aria-label="Ranking comparison" onchange="seasonChangeMode = this.value === 'season'; displayRankings();">
+      <option value="weekly">Weekly Change</option><option value="season" id="seasonChangeLabel">Season Change</option>
+    </select>
     <button onclick="generateGraphic()" title="Generate Graphic"><i data-lucide="image"></i> Graphic</button>
-    <button onclick="window.location.href='index.html'" title="NFL Rankings"><i data-lucide="shield"></i> NFL Rankings</button>
-    <span class="toolbar-divider"></span>
-    <button onclick="downloadBackup()" title="Download College Rankings Backup"><i data-lucide="download"></i> Backup</button>
-    <button onclick="document.getElementById('collegeBackupInput').click()" title="Restore College Rankings Backup"><i data-lucide="upload"></i> Restore</button>
+    
+    <details class="toolbar-menu" id="rankUtilities">
+      <summary aria-label="More options" title="More options"><i data-lucide="ellipsis"></i></summary>
+      <div class="toolbar-menu-panel">
+        <button onclick="downloadBackup()"><i data-lucide="download"></i> Backup</button>
+        <button onclick="document.getElementById('collegeBackupInput').click()"><i data-lucide="upload"></i> Restore</button>
+        <button onclick="setSeasonBaseline()" id="seasonBaselineButton"><i data-lucide="calendar-days"></i> Set First Week</button>
+      </div>
+    </details>
+  </div>
 </div>
 <input id="collegeBackupInput" type="file" accept=".json,application/json" style="display:none" onchange="restoreBackup(event)">
 
@@ -463,6 +495,15 @@ button, select {
 </p>
 
 <script>
+
+const rankUtilities = document.getElementById("rankUtilities");
+document.addEventListener("click", event => {
+    if (!rankUtilities.contains(event.target) || event.target.closest(".toolbar-menu-panel button")) rankUtilities.open = false;
+});
+document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && rankUtilities.open) { rankUtilities.open = false; rankUtilities.querySelector("summary").focus(); }
+});
+
 const today = new Date();
 
 let currentSeason = today.getFullYear();
@@ -553,11 +594,9 @@ function getFirstRankedWeek() {
 }
 function comparisonWeek() { return seasonChangeMode ? getFirstRankedWeek() : currentWeek - 1; }
 function updateSeasonChangeButton() {
-    const button = document.getElementById("seasonChangeButton");
-    button.classList.toggle("selected", seasonChangeMode);
-    button.setAttribute("aria-pressed", String(seasonChangeMode));
-    document.getElementById("seasonChangeLabel").textContent = seasonChangeMode ? "Season Change · W" + getFirstRankedWeek() : "Weekly Change";
-    document.getElementById("seasonBaselineButton").hidden = !seasonChangeMode;
+    const select = document.getElementById("seasonChangeButton");
+    select.value = seasonChangeMode ? "season" : "weekly";
+    document.getElementById("seasonChangeLabel").textContent = "Season Change · W" + getFirstRankedWeek();
 }
 function toggleSeasonChange() { seasonChangeMode = !seasonChangeMode; displayRankings(); }
 function setSeasonBaseline() {

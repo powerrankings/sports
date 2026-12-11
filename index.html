@@ -9,12 +9,13 @@
     <title>NFL Power Rankings</title>
     
     
-    <link rel="stylesheet" href="style.css?v=12">
+    <link rel="stylesheet" href="style.css?v=13">
 
 
      <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
 </head>
 <body>
+<nav class="sport-tabs" aria-label="Sports"><a href="index.html" aria-current="page">NFL</a><a href="college.html">CFB</a></nav>
     
 <div class="site-header">
 
@@ -50,9 +51,8 @@
 
 
 
-<div class="controls-container">
-
-
+<div class="controls-container rank-toolbar">
+  <div class="toolbar-row toolbar-navigation">
     <select id="seasonSelect" onchange="changeSeason()">
         <option value="2026">2026</option>
         <option value="2027">2027</option>
@@ -60,67 +60,29 @@
         <option value="2029">2029</option>
         <option value="2030">2030</option>
     </select>
-
     <span class="toolbar-divider"></span>
-
-    <button onclick="previousWeek()" title="Previous Week">
-        <i data-lucide="chevron-left"></i>
-    </button>
-
+    <button onclick="previousWeek()" title="Previous Week" aria-label="Previous Week"><i data-lucide="chevron-left"></i></button>
     <span id="weekNavLabel">Week 1</span>
-
-    <button onclick="nextWeek()" title="Next Week">
-        <i data-lucide="chevron-right"></i>
-    </button>
-
-    <span class="toolbar-divider"></span>
-
-    <button onclick="copyPreviousWeek()" title="Copy Previous Week's Rankings">
-        <i data-lucide="copy"></i>
-        Copy Last Week
-    </button>
-
-    <button onclick="sortAlphabetically()" title="Sort Alphabetically">
-        <i data-lucide="arrow-down-a-z"></i>
-        A–Z
-    </button>
-
-    <button id="seasonChangeButton" onclick="toggleSeasonChange()" title="Compare to the first ranked week" aria-pressed="false"><i data-lucide="trending-up"></i> <span id="seasonChangeLabel">Weekly Change</span></button>
-    <button onclick="setSeasonBaseline()" id="seasonBaselineButton" title="Choose the first intentionally ranked week" hidden>Set First Week</button>
-    <button onclick="generateGraphic()" title="Generate Graphic">
-        <i data-lucide="image"></i>
-        Graphic
-    </button>
-
-
-<button onclick="window.location.href='history.html'"
-        title="View Rankings History">
-    <i data-lucide="chart-no-axes-combined"></i>
-    History
-</button>
-
-
-<button onclick="window.location.href='college.html'"
-        title="College Football Power Rankings">
-    <i data-lucide="graduation-cap"></i>
-    College Football
-</button>
-
-
-
-    <span class="toolbar-divider"></span>
-
-    <button onclick="downloadBackup()" title="Download Backup">
-        <i data-lucide="download"></i>
-        Backup
-    </button>
-
-    <button onclick="document.getElementById('backupFileInput').click()"
-            title="Restore Backup">
-        <i data-lucide="upload"></i>
-        Restore
-    </button>
-
+    <button onclick="nextWeek()" title="Next Week" aria-label="Next Week"><i data-lucide="chevron-right"></i></button>
+    
+  </div>
+  <div class="toolbar-row toolbar-actions">
+    <button onclick="copyPreviousWeek()" title="Copy Previous Week's Rankings"><i data-lucide="copy"></i> Copy Previous</button>
+    <button onclick="sortAlphabetically()" title="Sort Alphabetically"><i data-lucide="arrow-down-a-z"></i> A–Z</button>
+    <select id="seasonChangeButton" aria-label="Ranking comparison" onchange="seasonChangeMode = this.value === 'season'; displayRankings();">
+      <option value="weekly">Weekly Change</option><option value="season" id="seasonChangeLabel">Season Change</option>
+    </select>
+    <button onclick="generateGraphic()" title="Generate Graphic"><i data-lucide="image"></i> Graphic</button>
+    <button onclick="window.location.href='history.html'" title="View Rankings History"><i data-lucide="chart-no-axes-combined"></i> History</button>
+    <details class="toolbar-menu" id="rankUtilities">
+      <summary aria-label="More options" title="More options"><i data-lucide="ellipsis"></i></summary>
+      <div class="toolbar-menu-panel">
+        <button onclick="downloadBackup()"><i data-lucide="download"></i> Backup</button>
+        <button onclick="document.getElementById('backupFileInput').click()"><i data-lucide="upload"></i> Restore</button>
+        <button onclick="setSeasonBaseline()" id="seasonBaselineButton"><i data-lucide="calendar-days"></i> Set First Week</button>
+      </div>
+    </details>
+  </div>
 </div>
 
 
@@ -139,6 +101,15 @@
 
 
 <script>
+
+const rankUtilities = document.getElementById("rankUtilities");
+document.addEventListener("click", event => {
+    if (!rankUtilities.contains(event.target) || event.target.closest(".toolbar-menu-panel button")) rankUtilities.open = false;
+});
+document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && rankUtilities.open) { rankUtilities.open = false; rankUtilities.querySelector("summary").focus(); }
+});
+
 
 
 
@@ -579,11 +550,9 @@ function getFirstRankedWeek() {
 }
 function comparisonWeek() { return seasonChangeMode ? getFirstRankedWeek() : currentWeek - 1; }
 function updateSeasonChangeButton() {
-    const button = document.getElementById("seasonChangeButton");
-    button.classList.toggle("selected", seasonChangeMode);
-    button.setAttribute("aria-pressed", String(seasonChangeMode));
-    document.getElementById("seasonChangeLabel").textContent = seasonChangeMode ? "Season Change · W" + getFirstRankedWeek() : "Weekly Change";
-    document.getElementById("seasonBaselineButton").hidden = !seasonChangeMode;
+    const select = document.getElementById("seasonChangeButton");
+    select.value = seasonChangeMode ? "season" : "weekly";
+    document.getElementById("seasonChangeLabel").textContent = "Season Change · W" + getFirstRankedWeek();
 }
 function toggleSeasonChange() { seasonChangeMode = !seasonChangeMode; displayRankings(); }
 function setSeasonBaseline() {
