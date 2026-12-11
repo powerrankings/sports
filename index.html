@@ -135,10 +135,6 @@
     onchange="restoreBackup(event)"
 >
 
-<div class="record-toolbar">
-    <button id="refreshRecords" type="button">Refresh records</button>
-    <span id="recordStatus" role="status" aria-live="polite"></span>
-</div>
 <div id="rankings"></div>
 
 
@@ -1789,7 +1785,6 @@ const recordRefreshMs = 5 * 60 * 1000;
 let recordView = null;
 let recordRequest = 0;
 let recordLoadingKey = null;
-const recordStatus = document.getElementById('recordStatus');
 function normalizeRecordTeam(abbr) {
     const a = String(abbr || '').toLowerCase();
     return ({jac:'jax', was:'wsh', la:'lar'})[a] || a;
@@ -1840,7 +1835,6 @@ async function updateTeamRecords(force = false) {
     if (!force && (recordLoadingKey === key || (recordView?.key === key && Date.now()-recordView.time < recordRefreshMs))) return;
     const request = ++recordRequest;
     recordLoadingKey = key;
-    recordStatus.textContent = 'Updating records…';
     const end = week - 1;
     try {
         const results = [];
@@ -1861,15 +1855,11 @@ async function updateTeamRecords(force = false) {
         if (request !== recordRequest) return;
         recordView = {key,records,time:Date.now()};
         paintTeamRecords();
-        const incomplete = results.some(r=>!r.final);
-        recordStatus.textContent = end === 0 ? 'Preseason baseline: 0–0' : incomplete ? 'Completed games only · week may be in progress or upcoming' : 'Final results through Week '+end;
     } catch (error) {
         if (request !== recordRequest) return;
-        recordStatus.textContent = recordView?.key === key ? 'Refresh failed · showing last loaded records' : 'Records unavailable · try Refresh records';
         console.warn('NFL records:',error);
     } finally { if (request === recordRequest) recordLoadingKey = null; }
 }
-document.getElementById('refreshRecords').addEventListener('click',()=>updateTeamRecords(true));
 setInterval(()=>{if (!document.hidden) updateTeamRecords();},recordRefreshMs);
 document.addEventListener('visibilitychange',()=>{if (!document.hidden) updateTeamRecords();});
 
