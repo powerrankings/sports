@@ -31,9 +31,10 @@
     </div>
 
     <img
-        src="https://a.espncdn.com/i/teamlogos/leagues/500/nba.png"
-        alt="NBA"
+        src="https://i.ytimg.com/vi/y59-J0Q9v2o/hq720.jpg"
+        alt="LeBron James — You Are My Sunshine"
         class="conference-logo"
+        style="object-fit:cover; border-radius:50%;"
     >
 
 </div>
@@ -75,6 +76,7 @@
         <button onclick="downloadBackup()"><i data-lucide="download"></i> Backup</button>
         <button onclick="document.getElementById('backupFileInput').click()"><i data-lucide="upload"></i> Restore</button>
         <button onclick="setSeasonBaseline()" id="seasonBaselineButton"><i data-lucide="calendar-days"></i> Set First Date</button>
+        <button onclick="deleteRanking()" id="deleteRankingButton" style="color:#ef6262"><i data-lucide="trash-2"></i> Delete Date</button>
       </div>
     </details>
   </div>
@@ -128,6 +130,7 @@ let teams = [...defaultTeams];
 function loadDate() { const saved=readDate(currentDate); const previous=readDate(previousDate()); teams=validRankings(saved)?saved:validRankings(previous)?[...previous]:[...defaultTeams]; }
 function displayRankings() {
     updateSeasonChangeButton();
+    document.getElementById("deleteRankingButton").disabled = !validRankings(readDate(currentDate));
 
 
 document.getElementById("rankingDate").value = currentDate;
@@ -396,6 +399,14 @@ function updateSeasonChangeButton(){document.getElementById('seasonChangeButton'
 function setSeasonBaseline(){const d=prompt('First ranked date (YYYY-MM-DD). Blank = automatic.',firstDate()||'');if(d===null)return;if(!d.trim())localStorage.removeItem(baselineKey());else if(validDate(d,currentSeason)&&d<=currentDate&&validRankings(readDate(d)))localStorage.setItem(baselineKey(),d);else {alert('Choose a saved ranking date.');return;}displayRankings();}
 function getRankChange(team,rank){const d=seasonChangeMode?firstDate():previousDate();if(!d||d===currentDate)return null;const r=readDate(d);return validRankings(r)?r.indexOf(team)+1-rank:null;}
 function saveRankings(){localStorage.setItem(key(),JSON.stringify(teams));}
+function deleteRanking(){
+    if(!validRankings(readDate(currentDate))) return;
+    if(!confirm('Delete the saved ranking for '+dateLabel(currentDate)+'? This removes the date from your ranking history and cannot be undone without a backup.')) return;
+    localStorage.removeItem(key());
+    if(localStorage.getItem(baselineKey())===currentDate) localStorage.removeItem(baselineKey());
+    loadDate();
+    displayRankings();
+}
 function changeDate(d){if(!validDate(d,currentSeason)){document.getElementById('rankingDate').value=currentDate;return;}currentDate=d;localStorage.setItem('nba_selected_'+currentSeason,d);loadDate();displayRankings();}
 function previousWeek(){const d=previousDate();if(d)changeDate(d);}
 function nextWeek(){const d=savedDates().find(d=>d>currentDate);if(d)changeDate(d);}
