@@ -1059,3 +1059,5 @@ body > button:active {
 .rank-toolbar .toolbar-menu-panel button[hidden] { display:none; }
 .rank-toolbar .size-group { display:flex; gap:2px; background:#101b2d; border-radius:7px; padding:2px; }
 @media(max-width:600px) { .sport-tabs { margin-bottom:12px; } .sport-tabs a { padding:7px 19px; } .rank-toolbar .toolbar-row { gap:3px; } .rank-toolbar select { font-size:11px; padding:7px 5px; } .rank-toolbar .toolbar-menu-panel button { font-size:13px; } }
+
+.rank-toolbar input[type=date]{color-scheme:dark;color:#fff;background:#243955;border:1px solid #466080;border-radius:7px;padding:7px 9px;font:600 13px Arial;max-width:100%;}

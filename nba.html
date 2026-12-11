@@ -1,0 +1,1091 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>NBA Power Rankings</title>
+    
+    
+    <link rel="stylesheet" href="style.css?v=13">
+
+
+     <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+</head>
+<body>
+<nav class="sport-tabs" aria-label="Sports"><a href="index.html">NFL</a><a href="college.html">CFB</a><a href="nba.html" aria-current="page">NBA</a></nav>
+    
+<div class="site-header">
+
+    <img
+        src="https://a.espncdn.com/i/teamlogos/leagues/500/nba.png"
+        alt="NBA"
+        class="conference-logo"
+    >
+
+    <div class="header-text">
+        <h1>NBA POWER RANKINGS</h1>
+        <p>NBA Power Rankings Builder</p>
+    </div>
+
+    <img
+        src="https://a.espncdn.com/i/teamlogos/leagues/500/nba.png"
+        alt="NBA"
+        class="conference-logo"
+    >
+
+</div>
+
+
+
+<div class="season-week-header">
+    <h2 id="weekTitle">NBA Rankings</h2>
+</div>
+
+
+
+
+
+
+
+
+<div class="controls-container rank-toolbar">
+  <div class="toolbar-row toolbar-navigation">
+    <select id="seasonSelect" onchange="changeSeason()"></select>
+    <span class="toolbar-divider"></span>
+    <button onclick="previousWeek()" title="Previous Ranking" aria-label="Previous Ranking"><i data-lucide="chevron-left"></i></button>
+    <input type="date" id="rankingDate" aria-label="Ranking date" onchange="changeDate(this.value)">
+    <button onclick="nextWeek()" title="Next Ranking" aria-label="Next Ranking"><i data-lucide="chevron-right"></i></button>
+    
+  </div>
+  <div class="toolbar-row toolbar-actions">
+    <button onclick="copyPreviousWeek()" title="Copy Previous Ranking"><i data-lucide="copy"></i> Copy Previous</button>
+    <button onclick="saveRankings(); displayRankings();" title="Save current date as a ranking"><i data-lucide="save"></i> Save</button>
+    <button onclick="sortAlphabetically()" title="Sort Alphabetically"><i data-lucide="arrow-down-a-z"></i> A–Z</button>
+    <select id="seasonChangeButton" aria-label="Ranking comparison" onchange="seasonChangeMode = this.value === 'season'; displayRankings();">
+      <option value="weekly">Previous Change</option><option value="season" id="seasonChangeLabel">Season Change</option>
+    </select>
+    <button onclick="generateGraphic()" title="Generate Graphic"><i data-lucide="image"></i> Graphic</button>
+    <button onclick="window.location.href='nba-history.html'" title="View Rankings History"><i data-lucide="chart-no-axes-combined"></i> History</button>
+    <details class="toolbar-menu" id="rankUtilities">
+      <summary aria-label="More options" title="More options"><i data-lucide="ellipsis"></i></summary>
+      <div class="toolbar-menu-panel">
+        <button onclick="downloadBackup()"><i data-lucide="download"></i> Backup</button>
+        <button onclick="document.getElementById('backupFileInput').click()"><i data-lucide="upload"></i> Restore</button>
+        <button onclick="setSeasonBaseline()" id="seasonBaselineButton"><i data-lucide="calendar-days"></i> Set First Date</button>
+      </div>
+    </details>
+  </div>
+</div>
+
+
+
+
+
+<input
+    type="file"
+    id="backupFileInput"
+    accept=".json,application/json"
+    style="display: none;"
+    onchange="restoreBackup(event)"
+>
+
+<div id="rankings"></div>
+
+
+<script>
+
+const rankUtilities = document.getElementById("rankUtilities");
+document.addEventListener("click", event => {
+    if (!rankUtilities.contains(event.target) || event.target.closest(".toolbar-menu-panel button")) rankUtilities.open = false;
+});
+document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && rankUtilities.open) { rankUtilities.open = false; rankUtilities.querySelector("summary").focus(); }
+});
+
+
+
+
+const today = new Date();
+const todayDate = new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(today);
+const activeSeason = today.getMonth() >= 6 ? today.getFullYear() : today.getFullYear()-1;
+let currentSeason = activeSeason;
+let currentDate = todayDate;
+function dateLabel(date) { return new Date(date+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}); }
+function seasonLabel(y) { return y+'–'+String(y+1).slice(2); }
+function validDate(d,y) { return /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(Date.parse(d)) && new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d && d>=y+'-07-01' && d<=(y+1)+'-06-30'; }
+function key(date=currentDate,season=currentSeason) { return `nba_rankings_${season}_${date}`; }
+function savedDates(season=currentSeason) { const prefix=`nba_rankings_${season}_`; return Object.keys(localStorage).filter(k=>k.startsWith(prefix)).map(k=>k.slice(prefix.length)).filter(d=>validDate(d,season)&&validRankings(readDate(d,season))).sort(); }
+function readDate(date,season=currentSeason) { try { return JSON.parse(localStorage.getItem(key(date,season))); } catch { return null; } }
+function validRankings(r) { return Array.isArray(r)&&r.length===defaultTeams.length&&new Set(r).size===r.length&&r.every(t=>defaultTeams.includes(t)); }
+function previousDate() { return savedDates().filter(d=>d<currentDate).pop() || null; }
+const defaultTeams = ["Atlanta Hawks", "Boston Celtics", "Brooklyn Nets", "Charlotte Hornets", "Chicago Bulls", "Cleveland Cavaliers", "Dallas Mavericks", "Denver Nuggets", "Detroit Pistons", "Golden State Warriors", "Houston Rockets", "Indiana Pacers", "LA Clippers", "Los Angeles Lakers", "Memphis Grizzlies", "Miami Heat", "Milwaukee Bucks", "Minnesota Timberwolves", "New Orleans Pelicans", "New York Knicks", "Oklahoma City Thunder", "Orlando Magic", "Philadelphia 76ers", "Phoenix Suns", "Portland Trail Blazers", "Sacramento Kings", "San Antonio Spurs", "Toronto Raptors", "Utah Jazz", "Washington Wizards"];
+const teamAbbreviations = {"Atlanta Hawks": "atl", "Boston Celtics": "bos", "Brooklyn Nets": "bkn", "Charlotte Hornets": "cha", "Chicago Bulls": "chi", "Cleveland Cavaliers": "cle", "Dallas Mavericks": "dal", "Denver Nuggets": "den", "Detroit Pistons": "det", "Golden State Warriors": "gs", "Houston Rockets": "hou", "Indiana Pacers": "ind", "LA Clippers": "lac", "Los Angeles Lakers": "lal", "Memphis Grizzlies": "mem", "Miami Heat": "mia", "Milwaukee Bucks": "mil", "Minnesota Timberwolves": "min", "New Orleans Pelicans": "no", "New York Knicks": "ny", "Oklahoma City Thunder": "okc", "Orlando Magic": "orl", "Philadelphia 76ers": "phi", "Phoenix Suns": "phx", "Portland Trail Blazers": "por", "Sacramento Kings": "sac", "San Antonio Spurs": "sa", "Toronto Raptors": "tor", "Utah Jazz": "utah", "Washington Wizards": "wsh"};
+const teamColors = {"Atlanta Hawks": "#E03A3E", "Boston Celtics": "#007A33", "Brooklyn Nets": "#000000", "Charlotte Hornets": "#1D1160", "Chicago Bulls": "#CE1141", "Cleveland Cavaliers": "#860038", "Dallas Mavericks": "#00538C", "Denver Nuggets": "#0E2240", "Detroit Pistons": "#C8102E", "Golden State Warriors": "#1D428A", "Houston Rockets": "#CE1141", "Indiana Pacers": "#002D62", "LA Clippers": "#C8102E", "Los Angeles Lakers": "#552583", "Memphis Grizzlies": "#5D76A9", "Miami Heat": "#98002E", "Milwaukee Bucks": "#00471B", "Minnesota Timberwolves": "#0C2340", "New Orleans Pelicans": "#0C2340", "New York Knicks": "#006BB6", "Oklahoma City Thunder": "#007AC1", "Orlando Magic": "#0077C0", "Philadelphia 76ers": "#006BB6", "Phoenix Suns": "#1D1160", "Portland Trail Blazers": "#E03A3E", "Sacramento Kings": "#5A2D81", "San Antonio Spurs": "#C4CED4", "Toronto Raptors": "#CE1141", "Utah Jazz": "#291B4C", "Washington Wizards": "#002B5C"};
+let teams = [...defaultTeams];
+function loadDate() { const saved=readDate(currentDate); const previous=readDate(previousDate()); teams=validRankings(saved)?saved:validRankings(previous)?[...previous]:[...defaultTeams]; }
+function displayRankings() {
+    updateSeasonChangeButton();
+
+
+document.getElementById("rankingDate").value = currentDate;
+    document.getElementById("weekTitle").textContent = dateLabel(currentDate)+" Rankings";
+
+    let rankingsDiv = document.getElementById("rankings");
+    rankingsDiv.innerHTML = "";
+
+    teams.forEach(function(team, index) {
+        let change = getRankChange(team, index + 1);
+        let changeDisplay = "";
+
+        if (change > 0) {
+            changeDisplay = `<span style="color: green;">▲ ${change}</span>`;
+        } else if (change < 0) {
+            changeDisplay = `<span style="color: red;">▼ ${Math.abs(change)}</span>`;
+        } else if (change === 0) {
+            changeDisplay = `<span style="color: gray;">—</span>`;
+        }
+
+        // Get the team's official color
+        const teamColor = teamColors[team] || "#4b6b97";
+
+        rankingsDiv.innerHTML += `
+            <p class="ranking-card"
+               draggable="true"
+               data-index="${index}"
+               style="display: flex; align-items: center; gap: 12px;
+                      border-left-color: ${teamColor};">
+
+                <strong>${index + 1}.</strong>
+
+                <img
+                    
+                    src="https://a.espncdn.com/i/teamlogos/nba/500/${teamAbbreviations[team]}.png"
+                    alt="${team} logo"
+                    width="40"
+                    height="40"
+                    draggable="false"
+                    style="object-fit: contain; filter: ${team === 'New York Giants' ? 'drop-shadow(1px 0 0 #A71930) drop-shadow(-1px 0 0 #A71930) drop-shadow(0 1px 0 #A71930) drop-shadow(0 -1px 0 #A71930)' : 'none'};"
+
+                >
+
+                <span class="ranking-team-name" style="width: 200px;">${team}</span>
+                <span class="team-record" data-team="${teamAbbreviations[team]}" title="Regular-season record">—</span>
+
+                ${changeDisplay}
+
+                <button onclick="moveUp(${index})">↑</button>
+                <button onclick="moveDown(${index})">↓</button>
+            </p>
+        `;
+    });
+
+    setupDragAndDrop();
+    updateTeamRecords();
+}
+
+    
+
+
+
+
+
+
+
+function setupDragAndDrop() {
+    const rankingsDiv = document.getElementById("rankings");
+    const cards = rankingsDiv.querySelectorAll(".ranking-card");
+
+    let draggedIndex = null;
+    let insertIndex = null;
+    let pointerY = null;
+    let scrollFrame = null;
+
+    const indicator = document.createElement("div");
+    indicator.className = "drop-indicator";
+
+    // Auto-scroll settings
+    const scrollZone = 110;
+    const maxScrollSpeed = 20;
+
+    function updateIndicator(clientY) {
+        if (draggedIndex === null) return;
+
+        const visibleCards = Array.from(cards);
+
+        // Find where the dragged team should be inserted
+        let targetCard = null;
+
+        for (const card of visibleCards) {
+            const rect = card.getBoundingClientRect();
+            const midpoint = rect.top + rect.height / 2;
+
+            if (clientY < midpoint) {
+                targetCard = card;
+                break;
+            }
+        }
+
+        if (targetCard) {
+            insertIndex = Number(targetCard.dataset.index);
+            rankingsDiv.insertBefore(indicator, targetCard);
+        } else {
+            insertIndex = teams.length;
+            rankingsDiv.appendChild(indicator);
+        }
+    }
+
+    function autoScroll() {
+        if (draggedIndex === null) {
+            scrollFrame = null;
+            return;
+        }
+
+        if (pointerY !== null) {
+            const viewportHeight = window.innerHeight;
+            let scrollAmount = 0;
+
+            if (pointerY < scrollZone) {
+                const intensity =
+                    (scrollZone - Math.max(0, pointerY)) / scrollZone;
+
+                scrollAmount = -maxScrollSpeed * intensity;
+
+            } else if (pointerY > viewportHeight - scrollZone) {
+                const intensity =
+                    (pointerY - (viewportHeight - scrollZone)) / scrollZone;
+
+                scrollAmount = maxScrollSpeed * intensity;
+            }
+
+            if (scrollAmount !== 0) {
+                window.scrollBy(0, scrollAmount);
+                updateIndicator(pointerY);
+            }
+        }
+
+        scrollFrame = requestAnimationFrame(autoScroll);
+    }
+
+    function finishDrop() {
+        if (draggedIndex === null || insertIndex === null) return;
+
+        const movedTeam = teams.splice(draggedIndex, 1)[0];
+
+        const finalIndex =
+            insertIndex > draggedIndex
+                ? insertIndex - 1
+                : insertIndex;
+
+        teams.splice(finalIndex, 0, movedTeam);
+
+        cleanupDrag();
+
+        saveRankings();
+        displayRankings();
+    }
+
+    function cleanupDrag() {
+        indicator.remove();
+
+        cards.forEach(function(card) {
+            card.classList.remove("dragging");
+        });
+
+        draggedIndex = null;
+        insertIndex = null;
+        pointerY = null;
+
+        if (scrollFrame !== null) {
+            cancelAnimationFrame(scrollFrame);
+            scrollFrame = null;
+        }
+    }
+
+    cards.forEach(function(card) {
+        card.addEventListener("dragstart", function(event) {
+            draggedIndex = Number(card.dataset.index);
+            insertIndex = draggedIndex;
+            pointerY = null;
+
+            event.dataTransfer.effectAllowed = "move";
+            event.dataTransfer.setData(
+                "text/plain",
+                String(draggedIndex)
+            );
+
+            card.classList.add("dragging");
+
+            if (scrollFrame === null) {
+                scrollFrame = requestAnimationFrame(autoScroll);
+            }
+        });
+
+        card.addEventListener("dragover", function(event) {
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "move";
+
+            pointerY = event.clientY;
+            updateIndicator(pointerY);
+        });
+
+        card.addEventListener("drop", function(event) {
+            event.preventDefault();
+            finishDrop();
+        });
+
+        card.addEventListener("dragend", function() {
+            cleanupDrag();
+        });
+    });
+
+    // Allow drops in the ranking list, including on the indicator
+    rankingsDiv.addEventListener("dragover", function(event) {
+        if (draggedIndex === null) return;
+
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+
+        pointerY = event.clientY;
+        updateIndicator(pointerY);
+    });
+
+    rankingsDiv.addEventListener("drop", function(event) {
+        if (draggedIndex === null) return;
+
+        event.preventDefault();
+        finishDrop();
+    });
+}
+
+
+
+        
+
+
+
+    function moveUp(index) {
+        if (index === 0) return;
+
+        [teams[index - 1], teams[index]] =
+            [teams[index], teams[index - 1]];
+
+        saveRankings();
+        displayRankings();
+    }
+
+    function moveDown(index) {
+        if (index === teams.length - 1) return;
+
+        [teams[index + 1], teams[index]] =
+            [teams[index], teams[index + 1]];
+
+        saveRankings();
+        displayRankings();
+    }
+
+
+
+
+let seasonChangeMode = false;
+function baselineKey(){return 'nba_baseline_'+currentSeason;}
+function firstDate(){ const d=localStorage.getItem(baselineKey()); return d&&d<=currentDate&&validRankings(readDate(d))?d:savedDates().find(d=>d<=currentDate)||null; }
+function updateSeasonChangeButton(){document.getElementById('seasonChangeButton').value=seasonChangeMode?'season':'weekly';document.getElementById('seasonChangeLabel').textContent='Season Change'+(firstDate()?' · '+firstDate().slice(5):'');}
+function setSeasonBaseline(){const d=prompt('First ranked date (YYYY-MM-DD). Blank = automatic.',firstDate()||'');if(d===null)return;if(!d.trim())localStorage.removeItem(baselineKey());else if(validDate(d,currentSeason)&&d<=currentDate&&validRankings(readDate(d)))localStorage.setItem(baselineKey(),d);else {alert('Choose a saved ranking date.');return;}displayRankings();}
+function getRankChange(team,rank){const d=seasonChangeMode?firstDate():previousDate();if(!d||d===currentDate)return null;const r=readDate(d);return validRankings(r)?r.indexOf(team)+1-rank:null;}
+function saveRankings(){localStorage.setItem(key(),JSON.stringify(teams));}
+function changeDate(d){if(!validDate(d,currentSeason)){document.getElementById('rankingDate').value=currentDate;return;}currentDate=d;localStorage.setItem('nba_selected_'+currentSeason,d);loadDate();displayRankings();}
+function previousWeek(){const d=previousDate();if(d)changeDate(d);}
+function nextWeek(){const d=savedDates().find(d=>d>currentDate);if(d)changeDate(d);}
+function copyPreviousWeek(){const d=previousDate();if(!d){alert('No previous saved ranking.');return;}if(confirm('Copy rankings from '+dateLabel(d)+'?')){teams=[...readDate(d)];saveRankings();displayRankings();}}
+function changeSeason(){currentSeason=Number(document.getElementById('seasonSelect').value);const remembered=localStorage.getItem('nba_selected_'+currentSeason);currentDate=validDate(remembered||'',currentSeason)?remembered:savedDates().pop()||(currentSeason===activeSeason?todayDate:currentSeason+'-10-01');document.getElementById('rankingDate').min=currentSeason+'-07-01';document.getElementById('rankingDate').max=(currentSeason+1)+'-06-30';loadDate();displayRankings();}
+function sortAlphabetically(){if(confirm('Sort this ranking alphabetically?')){teams.sort((a,b)=>a.localeCompare(b));saveRankings();displayRankings();}}
+function downloadBackup(){const rankings={},baselines={};for(const k of Object.keys(localStorage)){if(/^nba_rankings_\d{4}_\d{4}-\d{2}-\d{2}$/.test(k))rankings[k]=JSON.parse(localStorage.getItem(k));if(/^nba_baseline_\d{4}$/.test(k))baselines[k]=localStorage.getItem(k);}const blob=new Blob([JSON.stringify({type:'nba-power-rankings-backup',version:1,rankings,baselines},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='NBA-Power-Rankings-Backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+async function restoreBackup(event){try{const f=event.target.files[0];if(!f)return;const b=JSON.parse(await f.text());if(b.type!=='nba-power-rankings-backup'||b.version!==1||!b.rankings)throw Error('Invalid NBA backup');const entries=Object.entries(b.rankings);if(entries.some(([k,r])=>{const m=k.match(/^nba_rankings_(\d{4})_(\d{4}-\d{2}-\d{2})$/);return !m||!validDate(m[2],+m[1])||!validRankings(r);}))throw Error('Invalid rankings');if(!confirm('Restore '+entries.length+' rankings? Matching dates will be replaced.'))return;for(const [k,r] of entries)localStorage.setItem(k,JSON.stringify(r));for(const [k,d] of Object.entries(b.baselines||{})){const m=k.match(/^nba_baseline_(\d{4})$/);if(m&&validDate(d,+m[1])&&validRankings(readDate(d,+m[1])))localStorage.setItem(k,d);}loadDate();displayRankings();}catch(e){alert(e.message);}finally{event.target.value='';}}
+function getContrastTextColor(hexColor) {
+    hexColor = hexColor.replace("#", "");
+
+    let r = parseInt(hexColor.substring(0, 2), 16);
+    let g = parseInt(hexColor.substring(2, 4), 16);
+    let b = parseInt(hexColor.substring(4, 6), 16);
+
+    let brightness = (r * 299 + g * 587 + b * 114) / 1000;
+
+    return brightness > 155 ? "#111827" : "#ffffff";
+}
+
+
+
+
+function generateGraphic() {
+    const graphicWindow = window.open("", "_blank");
+
+    if (!graphicWindow) {
+        alert("Please allow pop-ups to view your graphic.");
+        return;
+    }
+
+    function createChevronSVG(direction, index) {
+        const isUp = direction === "up";
+        const rotation = isUp ? "" : "rotate(180 18 18)";
+        const id = "gradient" + index + direction;
+
+        const colors = isUp
+            ? ["#e4ffe9", "#71ef98", "#1bc455", "#087c31", "#03451d"]
+            : ["#ffe3e3", "#ff9090", "#f43139", "#a60b1c", "#56000b"];
+
+        return `
+            <svg class="double-chevron" viewBox="0 0 36 36" aria-hidden="true">
+                <defs>
+                    <linearGradient id="${id}" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="${colors[0]}"/>
+                        <stop offset="22%" stop-color="${colors[1]}"/>
+                        <stop offset="48%" stop-color="${colors[2]}"/>
+                        <stop offset="75%" stop-color="${colors[3]}"/>
+                        <stop offset="100%" stop-color="${colors[4]}"/>
+                    </linearGradient>
+                </defs>
+
+                <g transform="${rotation}">
+                    <path
+                        d="M18 2 L34 18 L28.5 18 L18 7.5 L7.5 18 L2 18 Z"
+                        fill="url(#${id})"
+                        stroke="${isUp ? "#b7ffc8" : "#ffc1c1"}"
+                        stroke-width="1.2"
+                        stroke-linejoin="round"
+                    />
+                    <path
+                        d="M18 18 L34 34 L28.5 34 L18 23.5 L7.5 34 L2 34 Z"
+                        fill="url(#${id})"
+                        stroke="${isUp ? "#b7ffc8" : "#ffc1c1"}"
+                        stroke-width="1.2"
+                        stroke-linejoin="round"
+                    />
+                </g>
+            </svg>
+        `;
+    }
+
+    function renderMovement(change, index) {
+        if (change > 0) {
+            return `
+                <div class="movement-plate up">
+                    ${createChevronSVG("up", index)}
+                    <span class="movement-number">${change}</span>
+                </div>
+            `;
+        }
+
+        if (change < 0) {
+            return `
+                <div class="movement-plate down">
+                    ${createChevronSVG("down", index)}
+                    <span class="movement-number">${Math.abs(change)}</span>
+                </div>
+            `;
+        }
+
+        if (change === 0) {
+            return `
+                <div class="movement-plate same">
+                    <span class="movement-dash">—</span>
+                </div>
+            `;
+        }
+
+        return `<div class="movement-plate empty"></div>`;
+    }
+
+    // Rankings fill from left to right:
+    // 1-4, then 5-8, continuing through 29-32.
+    const columns = ["", "", ""];
+
+    teams.forEach(function(team, index) {
+        const rank = index + 1;
+        const change = getRankChange(team, rank);
+        const teamColor = teamColors[team] || "#333333";
+
+        const logoUrl =
+            "https://a.espncdn.com/i/teamlogos/nba/500/" +
+            teamAbbreviations[team] + ".png";
+
+        const card = `
+            <div class="team-card" style="background-color: ${teamColor};">
+                <img
+                    class="team-logo"
+                    src="${logoUrl}"
+                    crossorigin="anonymous"
+                    alt="${team} logo"
+                >
+
+                <div class="card-overlay">
+                    <div class="rank-plate">
+                        <span class="rank-number">${rank}</span>
+                    </div>
+
+                    ${renderMovement(change, index)}
+                </div>
+            </div>
+        `;
+
+        const columnIndex = index % 3;
+        columns[columnIndex] += card;
+    });
+
+    graphicWindow.document.write(`
+        <!DOCTYPE html>
+        <html lang="en">
+        <head>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <title>${dateLabel(currentDate)} Power Rankings</title>
+
+            <link rel="preconnect" href="https://fonts.googleapis.com">
+            <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+            <link href="https://fonts.googleapis.com/css2?family=Teko:wght@500;600;700&display=swap" rel="stylesheet">
+
+            <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"><\/script>
+
+            <style>
+                * {
+                    box-sizing: border-box;
+                }
+
+                body {
+                    margin: 0;
+                    padding: 20px;
+                    background: #05070c;
+                    font-family: Arial, Helvetica, sans-serif;
+                    overflow-x: hidden;
+                }
+
+                /* DOWNLOAD BUTTON */
+
+                .download-controls {
+                    text-align: center;
+                    margin-bottom: 25px;
+                }
+
+                #downloadButton {
+                    background: #1f2937;
+                    color: white;
+                    border: 1px solid #475569;
+                    border-radius: 8px;
+                    padding: 14px 30px;
+                    font-size: 16px;
+                    font-weight: 800;
+                    cursor: pointer;
+                }
+
+                #downloadButton:hover {
+                    background: #334155;
+                }
+
+                #downloadButton:disabled {
+                    opacity: 0.6;
+                    cursor: wait;
+                }
+
+
+/* iPhone Save Image button */
+#shareButton {
+    display: none;
+    background: linear-gradient(135deg, #243b60, #14243e);
+    color: #ffffff;
+    border: 1px solid #6484b4;
+    border-radius: 10px;
+    padding: 13px 28px;
+    font-family: Arial, sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    cursor: pointer;
+    transition: background 0.2s, box-shadow 0.2s;
+}
+
+#shareButton:not(:disabled):active {
+    background: #345681;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+#shareButton:disabled {
+    opacity: 0.5;
+    cursor: wait;
+}
+
+
+                /* RESPONSIVE PREVIEW WRAPPER */
+
+                .preview-wrapper {
+                    position: relative;
+                    width: 100%;
+                    margin: 0 auto;
+                }
+
+                /* ORIGINAL FULL-SIZE GRAPHIC */
+
+                .graphic-container {
+                    width: 1200px;
+                    margin: 0;
+                    background: #05070c;
+                    border-radius: 16px;
+                    overflow: hidden;
+                    box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+                    border: 1px solid #1f2937;
+
+                    transform-origin: top left;
+                }
+
+                /* HEADER */
+
+                .header {
+                    position: relative;
+                    overflow: hidden;
+                    background: linear-gradient(
+                        135deg,
+                        #05070c 0%,
+                        #10203c 50%,
+                        #05070c 100%
+                    );
+                    color: white;
+                    text-align: center;
+                    padding: 24px 20px 18px;
+                    border-bottom: 3px solid #334155;
+                }
+
+                .header-art {
+                    position: absolute;
+                    inset: 0;
+                    z-index: 1;
+                    pointer-events: none;
+                }
+
+                /* OPAQUE NBA SHIELD */
+
+                .nba-watermark {
+                    position: absolute;
+                    width: 125px;
+                    height: 125px;
+                    left: 92%;
+                    top: 50%;
+                    transform: translate(-50%, -50%);
+                    object-fit: contain;
+                    opacity: 1;
+                }
+
+                .header-content {
+                    position: relative;
+                    z-index: 2;
+                }
+
+                /* ORIGINAL WHITE TEKO TITLE */
+
+                .header h1 {
+                    margin: 0;
+                    font-family: "Teko", Arial, sans-serif;
+                    font-size: 72px;
+                    font-weight: 700;
+                    letter-spacing: 3px;
+                    line-height: 0.95;
+                    color: #f8fafc;
+                    text-transform: uppercase;
+                    text-shadow: 0 3px 10px rgba(0,0,0,0.45);
+                }
+
+                .header-week {
+                    margin-top: 8px;
+                    font-family: "Teko", Arial, sans-serif;
+                    font-size: 40px;
+                    font-weight: 600;
+                    letter-spacing: 2px;
+                    line-height: 1;
+                    color: #cbd5e1;
+                    text-transform: uppercase;
+                    text-shadow: 0 2px 6px rgba(0,0,0,0.4);
+                }
+
+                /* RANKINGS GRID */
+
+                .content {
+                    padding: 20px;
+                    background: #05070c;
+                }
+
+                .columns {
+                    display: grid;
+                    grid-template-columns: repeat(3, minmax(0, 1fr));
+                    gap: 14px;
+                }
+
+                .column {
+                    display: flex;
+                    flex-direction: column;
+                    gap: 12px;
+                    min-width: 0;
+                }
+
+                /* TEAM CARDS */
+
+                .team-card {
+                    height: 160px;
+                    position: relative;
+                    overflow: hidden;
+                    border-radius: 9px;
+                    border: 2px solid rgba(255,255,255,0.10);
+                    box-shadow:
+                        0 4px 7px rgba(0,0,0,0.25),
+                        inset 0 1px 0 rgba(255,255,255,0.15);
+                }
+
+                .team-logo {
+                    position: absolute;
+                    width: 180px;
+                    height: 180px;
+                    left: 50%;
+                    top: 59%;
+                    transform: translate(-50%, -50%) scale(1.2);
+                    object-fit: contain;
+                    opacity: 1;
+                    z-index: 1;
+                    filter: drop-shadow(0 4px 7px rgba(0,0,0,0.20));
+                }
+
+                /* CARD OVERLAYS */
+
+                .card-overlay {
+                    position: absolute;
+                    top: 0;
+                    left: 0;
+                    right: 0;
+                    z-index: 5;
+                    display: flex;
+                    justify-content: space-between;
+                    align-items: flex-start;
+                    pointer-events: none;
+                }
+
+                /* RANK NUMBER */
+
+                .rank-plate {
+                    width: 59px;
+                    height: 50px;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    background: #0f172a;
+                    color: white;
+                    border-right: 3px solid #475569;
+                    border-bottom: 3px solid #475569;
+                    border-radius: 0 0 7px 0;
+                    box-shadow:
+                        3px 4px 7px rgba(0,0,0,0.42),
+                        inset 0 2px 0 rgba(255,255,255,0.12);
+                }
+
+                .rank-number {
+                    font-size: 33px;
+                    font-weight: 900;
+                    line-height: 1;
+                    color: #ffffff;
+                    text-shadow: 0 2px 3px rgba(0,0,0,0.65);
+                }
+
+                /* MOVEMENT INDICATORS */
+
+                .movement-plate {
+                    height: 50px;
+                    min-width: 82px;
+                    padding: 5px 10px;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    gap: 5px;
+                    background: #0f172a;
+                    border-left: 3px solid #475569;
+                    border-bottom: 3px solid #475569;
+                    border-radius: 0 0 0 7px;
+                    box-shadow:
+                        -3px 4px 7px rgba(0,0,0,0.42),
+                        inset 0 2px 0 rgba(255,255,255,0.12);
+                }
+
+                /* 3D CHEVRONS */
+
+                .double-chevron {
+                    width: 33px;
+                    height: 33px;
+                    flex-shrink: 0;
+                    filter: drop-shadow(0 2px 2px rgba(0,0,0,0.6));
+                }
+
+                .movement-number {
+                    font-size: 25px;
+                    font-weight: 900;
+                    line-height: 1;
+                    text-shadow: 0 2px 3px rgba(0,0,0,0.6);
+                }
+
+                .movement-plate.up .movement-number {
+                    color: #60ed8e;
+                }
+
+                .movement-plate.down .movement-number {
+                    color: #ff626e;
+                }
+
+                .movement-dash {
+                    font-size: 28px;
+                    font-weight: 900;
+                    color: #b9c4d4;
+                    line-height: 1;
+                }
+
+                .movement-plate.empty {
+                    visibility: hidden;
+                }
+            </style>
+        </head>
+
+        <body>
+
+            <div class="download-controls">               
+                
+                <button id="downloadButton" onclick="downloadGraphic()">
+                    Download PNG
+                </button>
+
+                <button id="shareButton"
+                        onclick="shareGraphic()"
+                        style="display: none;"
+                        disabled>
+                    Save Image
+                </button>
+
+            </div>
+
+            <div class="preview-wrapper" id="previewWrapper">
+                <div class="graphic-container" id="graphic">
+
+                    <div class="header">
+
+                        <div class="header-art">
+                            <img
+                                class="nba-watermark"
+                                src="https://a.espncdn.com/i/teamlogos/leagues/500/nba.png"
+                                crossorigin="anonymous"
+                                alt=""
+                            >
+                        </div>
+
+                        <div class="header-content">
+                            <h1>NBA POWER RANKINGS</h1>
+                            <div class="header-week">${dateLabel(currentDate)}${seasonChangeMode && firstDate() ? " · vs " + dateLabel(firstDate()) : ""}</div>
+                        </div>
+
+                    </div>
+
+                    <div class="content">
+                        <div class="columns">
+                            <div class="column">${columns[0]}</div>
+                            <div class="column">${columns[1]}</div>
+                            <div class="column">${columns[2]}</div>
+                            
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+            <script>
+                const graphic = document.getElementById("graphic");
+                const previewWrapper = document.getElementById("previewWrapper");
+
+                // Scale only the on-screen preview.
+                function resizePreview() {
+                    const availableWidth = document.body.clientWidth - 40;
+                    const originalWidth = 1200;
+
+                    const scale = Math.min(
+                        1,
+                        availableWidth / originalWidth
+                    );
+
+                    graphic.style.transform = "scale(" + scale + ")";
+
+                    previewWrapper.style.width =
+                        (originalWidth * scale) + "px";
+
+                    previewWrapper.style.height =
+                        (graphic.offsetHeight * scale) + "px";
+                }
+
+                window.addEventListener("resize", resizePreview);
+                resizePreview();
+
+
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+
+if (isIOS) {
+    document.getElementById("downloadButton").style.display = "none";
+    document.getElementById("shareButton").style.display = "inline-block";
+    document.getElementById("shareButton").textContent = "Preparing Image...";
+
+    // Prepare the image when the graphic opens.
+    downloadGraphic();
+}
+
+
+let preparedGraphicFile = null;
+
+function shareGraphic() {
+    if (!preparedGraphicFile) return;
+
+    if (navigator.canShare?.({ files: [preparedGraphicFile] })) {
+        navigator.share({ files: [preparedGraphicFile] })
+            .catch(error => {
+                if (error.name !== "AbortError") {
+                    alert("Could not open the Share Sheet.");
+                }
+            });
+    } else {
+        alert("Sharing isn't available in this browser.");
+    }
+}
+
+
+
+
+
+                async function downloadGraphic() {
+                    const button = document.getElementById("downloadButton");
+
+                    button.disabled = true;
+                    button.textContent = "Generating PNG...";
+
+                    try {
+                        if (document.fonts && document.fonts.ready) {
+                            await document.fonts.ready;
+                        }
+
+                        if (typeof html2canvas === "undefined") {
+                            throw new Error(
+                                "The PNG export library did not load."
+                            );
+                        }
+
+                        await Promise.all(
+                            Array.from(graphic.querySelectorAll("img")).map(img => {
+                                if (img.complete) {
+                                    return Promise.resolve();
+                                }
+
+                                return new Promise(resolve => {
+                                    img.addEventListener(
+                                        "load",
+                                        resolve,
+                                        { once: true }
+                                    );
+                                    img.addEventListener(
+                                        "error",
+                                        resolve,
+                                        { once: true }
+                                    );
+                                });
+                            })
+                        );
+
+                        // Temporarily remove preview scaling for export.
+                        const previousTransform = graphic.style.transform;
+                        graphic.style.transform = "none";
+
+                        try {
+                            const canvas = await html2canvas(graphic, {
+                                scale: 2,
+                                backgroundColor: "#05070c",
+                                useCORS: true,
+                                allowTaint: false,
+                                logging: false,
+                                width: graphic.offsetWidth,
+                                height: graphic.offsetHeight,
+                                windowWidth: 1260
+                            });
+
+                            const link = document.createElement("a");
+                            link.download =
+                                "NBA-Power-Rankings-${currentDate}.png";
+                            
+                            link.href = canvas.toDataURL("image/png");
+
+                            if (/iPhone|iPad|iPod/.test(navigator.userAgent)) {
+                                const blob = await new Promise(resolve =>
+                                    canvas.toBlob(resolve, "image/png")
+                                );
+
+                                if (!blob) {
+                                    throw new Error("Could not prepare the PNG.");
+                                }
+
+                                preparedGraphicFile = new File(
+                                    [blob],
+                                    "NBA-Power-Rankings-${currentDate}.png",
+                                    { type: "image/png" }
+                                );
+                                document.getElementById("shareButton").disabled = false;
+                                document.getElementById("shareButton").textContent = "Save Image";
+                                document.getElementById("shareButton").style.display = "inline-block";
+                                link.remove();
+                                return;
+}
+
+
+                            document.body.appendChild(link);
+                            link.click();
+                            link.remove();
+
+                        } finally {
+                            // Restore the scaled preview.
+                            graphic.style.transform = previousTransform;
+                        }
+
+                    } catch (error) {
+                        console.error(error);
+                        alert(
+                            "Could not download the graphic. " +
+                            "Check Safari's developer console."
+                        );
+                    } finally {
+                        button.disabled = false;
+                        button.textContent = "Download PNG";
+                    }
+                }
+            <\/script>
+
+        </body>
+        </html>
+    `);
+
+    graphicWindow.document.close();
+}
+
+
+
+
+
+
+
+
+// Regular season schedules, filtered to games before the selected Eastern date.
+const nbaTeamIds={"atl": 1, "bos": 2, "bkn": 17, "cha": 30, "chi": 4, "cle": 5, "dal": 6, "den": 7, "det": 8, "gs": 9, "hou": 10, "ind": 11, "lac": 12, "lal": 13, "mem": 29, "mia": 14, "mil": 15, "min": 16, "no": 3, "ny": 18, "okc": 25, "orl": 19, "phi": 20, "phx": 21, "por": 22, "sac": 23, "sa": 24, "tor": 28, "utah": 26, "wsh": 27};
+const scheduleCache=new Map(), pending=new Map();
+let recordRequest=0;
+const easternDate = value => new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value));
+async function getSchedule(abbr,season){const k=season+'-'+abbr;const old=scheduleCache.get(k);if(old&&Date.now()-old.time<300000)return old.events;if(pending.has(k))return pending.get(k);const p=(async()=>{const r=await fetch(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/${nbaTeamIds[abbr]}/schedule?season=${season+1}&seasontype=2`,{signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('Schedule unavailable');const data=await r.json();if(!Array.isArray(data.events))throw Error('Invalid schedule');scheduleCache.set(k,{time:Date.now(),events:data.events});return data.events;})();pending.set(k,p);try{return await p;}finally{pending.delete(k);}}
+function normalizeAbbr(a){a=String(a||'').toLowerCase();return ({gsw:'gs',nop:'no',nyk:'ny',sas:'sa',uta:'utah',was:'wsh',bro:'bkn',bkn:'bkn',utah:'utah'})[a]||a;}
+async function updateTeamRecords(){const request=++recordRequest,season=currentSeason,date=currentDate;const elements=[...document.querySelectorAll('.team-record')];for(let i=0;i<elements.length;i+=6){if(request!==recordRequest)return;await Promise.all(elements.slice(i,i+6).map(async el=>{try{const abbr=el.dataset.team,events=await getSchedule(abbr,season);let w=0,l=0;const seen=new Set();for(const e of events){if(seen.has(e.id)||!e.date||easternDate(e.date)>=date||Number(e.season?.type??2)!==2)continue;const c=e.competitions?.[0];if(!c?.status?.type?.completed||/cancel|postpon/i.test(c.status.type.name||''))continue;const description=JSON.stringify([e.name,e.shortName,c.notes,c.type]);if(/(?:nba|emirates) cup (?:championship|final)(?!s)|in-season tournament championship/i.test(description))continue;const t=c.competitors?.find(t=>normalizeAbbr(t.team?.abbreviation)===abbr);const o=c.competitors?.find(t=>t!==c.competitors?.find(x=>normalizeAbbr(x.team?.abbreviation)===abbr));if(!t||!o)continue;const a=Number(t.score?.value??t.score),b=Number(o.score?.value??o.score);if(t.winner===true)w++;else if(o.winner===true)l++;else if(Number.isFinite(a)&&Number.isFinite(b)&&a!==b){if(a>b)w++;else l++;}else continue;seen.add(e.id);}if(request===recordRequest)el.textContent=w+'-'+l;}catch(e){if(request===recordRequest)el.textContent='—';console.warn(e);}}));}}
+setInterval(()=>{if(!document.hidden)updateTeamRecords();},300000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)updateTeamRecords();});
+const seasonSelect=document.getElementById('seasonSelect');for(let y=2026;y<=Math.max(2030,activeSeason);y++){const o=new Option(seasonLabel(y),y);seasonSelect.add(o);}seasonSelect.value=String(currentSeason);changeSeason();if(window.lucide)lucide.createIcons();
+</script></body></html>
