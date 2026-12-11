@@ -427,6 +427,16 @@ function generateGraphic() {
         return;
     }
 
+
+    // Snapshot the records for the ranking date displayed when the graphic opens.
+    const graphicRecords = new Map(Array.from(document.querySelectorAll('.team-record'), el => [el.dataset.team, el.textContent.trim()]));
+    function graphicRecordMarkup(id) {
+        if (!id) return '';
+        const value = graphicRecords.get(String(id)) || '—';
+        const safe = /^\d+-\d+(?:-\d+)?$/.test(value) ? value : '—';
+        return '<span class="graphic-record">' + safe + '</span>';
+    }
+
     function createChevronSVG(direction, index) {
         const isUp = direction === "up";
         const rotation = isUp ? "" : "rotate(180 18 18)";
@@ -520,6 +530,7 @@ function generateGraphic() {
                     alt="${team} logo"
                 >
 
+                ${graphicRecordMarkup(teamAbbreviations[team])}
                 <div class="card-overlay">
                     <div class="rank-plate">
                         <span class="rank-number">${rank}</span>
@@ -846,12 +857,34 @@ function generateGraphic() {
                 .movement-plate.empty {
                     visibility: hidden;
                 }
+            
+                /* Optional win-loss labels, included in PNG only when enabled. */
+                .graphic-record { display: none; }
+                .show-records .graphic-record {
+                    display: block; position: absolute; left: 50%; bottom: 5px;
+                    transform: translateX(-50%); z-index: 6;
+                    background: #101827; color: #fff; border: 1px solid #64748b;
+                    border-radius: 5px; padding: 3px 10px; font: 800 23px/1 Arial, sans-serif;
+                    white-space: nowrap; font-variant-numeric: tabular-nums;
+                }
+                .show-records .team-logo { top: 53%; width: 142px; height: 142px; }
+                .show-records .compact-team .graphic-record {
+                    position: static; transform: none; align-self: center; flex: 0 0 auto;
+                    margin: 0 12px 0 8px; font-size: 24px;
+                }
+                .graphic-record-toggle { display: inline-flex; align-items: center; gap: 8px;
+                    color: #e2e8f0; background: #17243b; border: 1px solid #475569;
+                    border-radius: 8px; padding: 12px 16px; margin: 5px 8px;
+                    font: 600 14px Arial, sans-serif; cursor: pointer; }
+                .graphic-record-toggle input { accent-color: #60a5fa; width: 16px; height: 16px; }
+
             </style>
         </head>
 
         <body>
 
-            <div class="download-controls">               
+            <div class="download-controls">
+                <label class="graphic-record-toggle"><input id="includeRecords" type="checkbox"> Include Records</label>               
                 
                 <button id="downloadButton" onclick="downloadGraphic()">
                     Download PNG
@@ -926,6 +959,16 @@ function generateGraphic() {
                 resizePreview();
 
 
+let preparedGraphicFile = null;
+const recordsToggle = document.getElementById("includeRecords");
+recordsToggle.addEventListener("change", () => {
+    graphic.classList.toggle("show-records", recordsToggle.checked);
+    resizePreview();
+    preparedGraphicFile = null;
+    const share = document.getElementById("shareButton");
+    share.disabled = true;
+    if (isIOS) { share.textContent = "Preparing Image..."; downloadGraphic(); }
+});
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
 
 if (isIOS) {
@@ -938,7 +981,7 @@ if (isIOS) {
 }
 
 
-let preparedGraphicFile = null;
+
 
 function shareGraphic() {
     if (!preparedGraphicFile) return;
@@ -963,6 +1006,7 @@ function shareGraphic() {
                     const button = document.getElementById("downloadButton");
 
                     button.disabled = true;
+                    recordsToggle.disabled = true;
                     button.textContent = "Generating PNG...";
 
                     try {
@@ -1058,6 +1102,7 @@ function shareGraphic() {
                         );
                     } finally {
                         button.disabled = false;
+                        recordsToggle.disabled = false;
                         button.textContent = "Download PNG";
                     }
                 }
