@@ -588,39 +588,124 @@ function getMovement(teamId, currentRank) {
     return '<span class="movement same">—</span>';
 }
 
-const collegeScoreboardCache = new Map();
+
+const collegeScheduleCache = new Map();
+const collegePendingRequests = new Map();
 let collegeRecordRequestId = 0;
 
-async function getCollegeWeekResults(season, week) {
-    const key = `${season}-${week}`;
-    const cached = collegeScoreboardCache.get(key);
+async function getCollegeTeamSchedule(teamId, season) {
+    const key = `${season}-${teamId}`;
+    const cached = collegeScheduleCache.get(key);
 
     if (cached && Date.now() - cached.timestamp < 300000) {
         return cached.events;
     }
 
-    const url =
-        "https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard" +
-        `?dates=${season}&seasontype=2&week=${week}&groups=80&limit=1000`;
-
-    const response = await fetch(url);
-
-    if (!response.ok) {
-        throw new Error("Could not retrieve college football results.");
+    if (collegePendingRequests.has(key)) {
+        return collegePendingRequests.get(key);
     }
 
-    const data = await response.json();
+    const request = (async () => {
+        const url =
+            "https://site.api.espn.com/apis/site/v2/sports/football/college-football/teams/" +
+            `${teamId}/schedule?season=${season}&seasontype=2`;
 
-    if (!Array.isArray(data.events)) {
-        throw new Error("Invalid scoreboard response.");
+        const response = await fetch(url);
+
+        if (!response.ok) {
+            throw new Error("Could not retrieve team schedule.");
+        }
+
+        const data = await response.json();
+
+        if (!Array.isArray(data.events)) {
+            throw new Error("Invalid team schedule.");
+        }
+
+        collegeScheduleCache.set(key, {
+            timestamp: Date.now(),
+            events: data.events
+        });
+
+        return data.events;
+    })();
+
+    collegePendingRequests.set(key, request);
+
+    try {
+        return await request;
+    } finally {
+        collegePendingRequests.delete(key);
+    }
+}
+
+async function getCollegeTeamRecord(teamId, season, week) {
+    const events = await getCollegeTeamSchedule(teamId, season);
+
+    let wins = 0;
+    let losses = 0;
+    let ties = 0;
+
+    const processedGames = new Set();
+
+    for (const game of events) {
+        if (processedGames.has(game.id)) continue;
+
+        const gameWeek = Number(game.week?.number);
+
+        if (!Number.isInteger(gameWeek)) continue;
+
+        // Only include games before the selected week.
+        if (gameWeek >= week) continue;
+
+        const competition = game.competitions?.[0];
+
+        if (!competition?.status?.type?.completed) continue;
+
+        const competitors = competition.competitors || [];
+
+        const team = competitors.find(
+            competitor =>
+                String(competitor.team?.id) === String(teamId)
+        );
+
+        const opponent = competitors.find(
+            competitor =>
+                String(competitor.team?.id) !== String(teamId)
+        );
+
+        if (!team || !opponent) continue;
+
+        const teamScore = Number(
+            team.score?.value ?? team.score
+        );
+
+        const opponentScore = Number(
+            opponent.score?.value ?? opponent.score
+        );
+
+        processedGames.add(game.id);
+
+        if (team.winner === true) {
+            wins++;
+        } else if (opponent.winner === true) {
+            losses++;
+        } else if (
+            Number.isFinite(teamScore) &&
+            Number.isFinite(opponentScore)
+        ) {
+            if (teamScore > opponentScore) {
+                wins++;
+            } else if (teamScore < opponentScore) {
+                losses++;
+            } else {
+                ties++;
+            }
+        }
     }
 
-    collegeScoreboardCache.set(key, {
-        timestamp: Date.now(),
-        events: data.events
-    });
-
-    return data.events;
+    return `${wins}-${losses}` +
+        (ties ? `-${ties}` : "");
 }
 
 async function updateCollegeRecords() {
@@ -628,99 +713,45 @@ async function updateCollegeRecords() {
     const season = currentSeason;
     const week = currentWeek;
 
-    const records = {};
+    const elements = Array.from(
+        document.querySelectorAll(".team-record")
+    );
 
-    collegeTeams.forEach(team => {
-        records[team.id] = {
-            wins: 0,
-            losses: 0,
-            ties: 0
-        };
-    });
+    await Promise.all(elements.map(async element => {
+        const teamId = element.dataset.teamId;
 
-    try {
-        const requests = [];
-
-        // Include Week 0 and every preceding week.
-        for (let w = 0; w < week; w++) {
-            requests.push(getCollegeWeekResults(season, w));
+        if (!teamId) {
+            element.textContent = "";
+            return;
         }
 
-        const weeklyResults = await Promise.all(requests);
-        const processedGames = new Set();
+        try {
+            const record = await getCollegeTeamRecord(
+                teamId,
+                season,
+                week
+            );
 
-        weeklyResults.flat().forEach(game => {
-            if (processedGames.has(game.id)) return;
+            if (
+                requestId !== collegeRecordRequestId ||
+                season !== currentSeason ||
+                week !== currentWeek
+            ) return;
 
-            const competition = game.competitions?.[0];
+            element.textContent = record;
 
-            if (!competition?.status?.type?.completed) return;
+        } catch (error) {
+            console.error("Record unavailable:", teamId, error);
 
-            if (game.season?.type !== undefined &&
-                Number(game.season.type) !== 2) return;
-
-            if (game.week?.number !== undefined &&
-                Number(game.week.number) >= week) return;
-
-            const competitors = competition.competitors;
-
-            if (!competitors || competitors.length !== 2) return;
-
-            const first = competitors[0];
-            const second = competitors[1];
-
-            const firstId = String(first.team.id);
-            const secondId = String(second.team.id);
-
-            const firstScore = Number(first.score);
-            const secondScore = Number(second.score);
-
-            if (first.score == null || second.score == null ||
-                first.score === "" || second.score === "" ||
-                !Number.isFinite(firstScore) ||
-                !Number.isFinite(secondScore)) return;
-
-            processedGames.add(game.id);
-
-            // Count games even when only one team is FBS.
-            if (firstScore > secondScore) {
-                if (records[firstId]) records[firstId].wins++;
-                if (records[secondId]) records[secondId].losses++;
-            } else if (secondScore > firstScore) {
-                if (records[secondId]) records[secondId].wins++;
-                if (records[firstId]) records[firstId].losses++;
-            } else {
-                if (records[firstId]) records[firstId].ties++;
-                if (records[secondId]) records[secondId].ties++;
+            if (requestId === collegeRecordRequestId) {
+                element.textContent = "—";
             }
-        });
-
-        if (requestId !== collegeRecordRequestId ||
-            season !== currentSeason ||
-            week !== currentWeek) return;
-
-        document.querySelectorAll(".team-record").forEach(element => {
-            const record = records[element.dataset.teamId];
-
-            if (!record) return;
-
-            element.textContent =
-                `${record.wins}-${record.losses}` +
-                (record.ties ? `-${record.ties}` : "");
-        });
-
-    } catch (error) {
-        console.error("College records unavailable:", error);
-
-        if (requestId !== collegeRecordRequestId) return;
-
-        document.querySelectorAll(".team-record").forEach(element => {
-            element.textContent = "—";
-        });
-    }
+        }
+    }));
 }
 
 setInterval(updateCollegeRecords, 300000);
+
 
 
 
