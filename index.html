@@ -9,7 +9,7 @@
     <title>NFL Power Rankings</title>
     
     
-    <link rel="stylesheet" href="style.css?v=10">
+    <link rel="stylesheet" href="style.css?v=12">
 
 
      <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
@@ -85,6 +85,8 @@
         A–Z
     </button>
 
+    <button id="seasonChangeButton" onclick="toggleSeasonChange()" title="Compare to the first ranked week" aria-pressed="false"><i data-lucide="trending-up"></i> <span id="seasonChangeLabel">Weekly Change</span></button>
+    <button onclick="setSeasonBaseline()" id="seasonBaselineButton" title="Choose the first intentionally ranked week" hidden>Set First Week</button>
     <button onclick="generateGraphic()" title="Generate Graphic">
         <i data-lucide="image"></i>
         Graphic
@@ -133,6 +135,12 @@
     onchange="restoreBackup(event)"
 >
 
+<div class="record-toolbar">
+    <label for="recordTiming">Team records:</label>
+    <select id="recordTiming"><option value="through">Through selected week</option><option value="entering">Entering selected week</option></select>
+    <button id="refreshRecords" type="button">Refresh records</button>
+    <span id="recordStatus" role="status" aria-live="polite"></span>
+</div>
 <div id="rankings"></div>
 
 
@@ -292,143 +300,13 @@ teams = JSON.parse(
 
 
 
-let teamRecords = {};
-let recordRequestId = 0;
-const scoreboardCache = new Map();
 
-async function getWeekResults(season, week) {
-    const key = `${season}-${week}`;
-    const cached = scoreboardCache.get(key);
-
-    // Cache results for five minutes.
-    if (cached && Date.now() - cached.timestamp < 300000) {
-        return cached.events;
-    }
-
-    const url =
-        "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard" +
-        `?dates=${season}&seasontype=2&week=${week}&limit=100`;
-
-    const response = await fetch(url);
-
-    if (!response.ok) {
-        throw new Error("Could not retrieve NFL results.");
-    }
-
-    const data = await response.json();
-    const events = data.events || [];
-
-    scoreboardCache.set(key, {
-        timestamp: Date.now(),
-        events: events
-    });
-
-    return events;
-}
-
-async function updateTeamRecords() {
-    const requestId = ++recordRequestId;
-    const season = currentSeason;
-    const week = currentWeek;
-
-    const records = {};
-
-    defaultTeams.forEach(team => {
-        records[team] = {
-            wins: 0,
-            losses: 0,
-            ties: 0
-        };
-    });
-
-    try {
-        const requests = [];
-
-        // Retrieve all weeks preceding the selected week.
-        for (let w = 1; w < week; w++) {
-            requests.push(getWeekResults(season, w));
-        }
-
-        const weeklyResults = await Promise.all(requests);
-        const processedGames = new Set();
-
-        weeklyResults.flat().forEach(game => {
-            if (processedGames.has(game.id)) return;
-
-            const competition = game.competitions?.[0];
-
-            if (!competition) return;
-
-            // Ignore games that have not been completed.
-            if (!competition.status?.type?.completed) return;
-
-            const competitors = competition.competitors;
-
-            if (!competitors || competitors.length !== 2) return;
-
-            const first = competitors[0];
-            const second = competitors[1];
-
-            const firstTeam = first.team.displayName;
-            const secondTeam = second.team.displayName;
-
-            if (!records[firstTeam] || !records[secondTeam]) return;
-
-            const firstScore = Number(first.score);
-            const secondScore = Number(second.score);
-
-            if (!Number.isFinite(firstScore) ||
-                !Number.isFinite(secondScore)) return;
-
-            processedGames.add(game.id);
-
-            if (firstScore > secondScore) {
-                records[firstTeam].wins++;
-                records[secondTeam].losses++;
-            } else if (secondScore > firstScore) {
-                records[secondTeam].wins++;
-                records[firstTeam].losses++;
-            } else {
-                records[firstTeam].ties++;
-                records[secondTeam].ties++;
-            }
-        });
-
-        // Prevent outdated requests from changing another week's records.
-        if (requestId !== recordRequestId ||
-            season !== currentSeason ||
-            week !== currentWeek) return;
-
-        teamRecords = records;
-
-        document.querySelectorAll(".team-record").forEach(element => {
-            const record = teamRecords[element.dataset.team];
-
-            if (!record) return;
-
-            element.textContent =
-                `${record.wins}-${record.losses}` +
-                (record.ties ? `-${record.ties}` : "");
-        });
-
-    } catch (error) {
-        console.error("NFL records could not be loaded:", error);
-
-        if (requestId !== recordRequestId) return;
-
-        document.querySelectorAll(".team-record").forEach(element => {
-            element.textContent = "—";
-        });
-    }
-}
-
-// Automatically refresh records every five minutes.
-setInterval(updateTeamRecords, 300000);
 
 
 
 
 function displayRankings() {
+    updateSeasonChangeButton();
 
 
 document.getElementById("weekNavLabel").textContent =
@@ -472,13 +350,10 @@ document.getElementById("weekNavLabel").textContent =
 
                 >
 
-                <span style="width: 200px;">${team}</span>
-
-                <span class="team-record" data-team="${team}">—</span>
+                <span class="ranking-team-name" style="width: 200px;">${team}</span>
+                <span class="team-record" data-team="${teamAbbreviations[team]}" title="Regular-season record">—</span>
 
                 ${changeDisplay}
-
-                
 
                 <button onclick="moveUp(${index})">↑</button>
                 <button onclick="moveDown(${index})">↓</button>
@@ -693,11 +568,46 @@ function setupDragAndDrop() {
 
 
 
+let seasonChangeMode = false;
+function baselineKey() { return "nfl_seasonBaseline_" + currentSeason; }
+function readRankedWeek(week) {
+    try { return JSON.parse(localStorage.getItem("rankings_" + currentSeason + "_week_" + week)); }
+    catch { return null; }
+}
+function getFirstRankedWeek() {
+    const explicit = Number(localStorage.getItem(baselineKey()));
+    if (explicit >= 1 && explicit <= currentWeek && Array.isArray(readRankedWeek(explicit))) return explicit;
+    for (let week = 1; week <= currentWeek; week++) {
+        const saved = readRankedWeek(week);
+        if (Array.isArray(saved) && saved.length === defaultTeams.length && saved.some((team, i) => team !== defaultTeams[i])) return week;
+    }
+    return currentWeek;
+}
+function comparisonWeek() { return seasonChangeMode ? getFirstRankedWeek() : currentWeek - 1; }
+function updateSeasonChangeButton() {
+    const button = document.getElementById("seasonChangeButton");
+    button.classList.toggle("selected", seasonChangeMode);
+    button.setAttribute("aria-pressed", String(seasonChangeMode));
+    document.getElementById("seasonChangeLabel").textContent = seasonChangeMode ? "Season Change · W" + getFirstRankedWeek() : "Weekly Change";
+    document.getElementById("seasonBaselineButton").hidden = !seasonChangeMode;
+}
+function toggleSeasonChange() { seasonChangeMode = !seasonChangeMode; displayRankings(); }
+function setSeasonBaseline() {
+    const answer = prompt("Enter the first intentionally ranked week (1–" + currentWeek + "). Leave blank to use automatic detection.", String(getFirstRankedWeek()));
+    if (answer === null) return;
+    if (!answer.trim()) { localStorage.removeItem(baselineKey()); displayRankings(); return; }
+    const week = Number(answer);
+    const saved = readRankedWeek(week);
+    if (!Number.isInteger(week) || week < 1 || week > currentWeek || !Array.isArray(saved) || !saved.some(Boolean)) { alert("Choose a week with saved rankings."); return; }
+    localStorage.setItem(baselineKey(), String(week));
+    displayRankings();
+}
+
 function getRankChange(team, currentRank) {
-    if (currentWeek === 1) return null;
+    if (currentWeek === 1 || comparisonWeek() === currentWeek) return null;
 
     const previousWeekKey =
-        "rankings_" + currentSeason + "_week_" + (currentWeek - 1);
+        "rankings_" + currentSeason + "_week_" + comparisonWeek();
 
     const previousRankings = JSON.parse(
         localStorage.getItem(previousWeekKey)
@@ -1679,7 +1589,7 @@ function generateGraphic() {
 
                         <div class="header-content">
                             <h1>NFL POWER RANKINGS</h1>
-                            <div class="header-week">Week ${currentWeek}</div>
+                            <div class="header-week">Week ${currentWeek}${seasonChangeMode ? " · vs W" + getFirstRankedWeek() : ""}</div>
                         </div>
 
                     </div>
@@ -1872,6 +1782,101 @@ function shareGraphic() {
 
 
 
+
+
+// Records are calculated from completed games, never from today's standings.
+const recordCache = new Map();
+const recordPending = new Map();
+const recordRefreshMs = 5 * 60 * 1000;
+let recordView = null;
+let recordRequest = 0;
+let recordLoadingKey = null;
+const recordTiming = document.getElementById('recordTiming');
+recordTiming.value = localStorage.getItem('nflRecordTiming') === 'through' ? 'through' : 'entering';
+const recordStatus = document.getElementById('recordStatus');
+function normalizeRecordTeam(abbr) {
+    const a = String(abbr || '').toLowerCase();
+    return ({jac:'jax', was:'wsh', la:'lar'})[a] || a;
+}
+async function loadRecordWeek(season, week, force) {
+    const key = `${season}-${week}`;
+    const cached = recordCache.get(key);
+    if (!force && cached && (cached.final || Date.now() - cached.time < recordRefreshMs)) return cached;
+    if (recordPending.has(key)) return recordPending.get(key);
+    const task = (async () => {
+        const response = await fetch(`https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?dates=${season}&seasontype=2&week=${week}&limit=100`, {signal: AbortSignal.timeout(15000)});
+        if (!response.ok) throw new Error('Score feed unavailable');
+        const data = await response.json();
+        if (!Array.isArray(data.events)) throw new Error('Invalid score feed');
+        if (data.season?.year != null && Number(data.season.year) !== season) throw new Error('Wrong season returned');
+        if (data.week?.number != null && Number(data.week.number) !== week) throw new Error('Wrong week returned');
+        const events = data.events.filter(e => Number(e.season?.year ?? season) === season && Number(e.season?.type ?? 2) === 2 && Number(e.week?.number ?? week) === week);
+        if (events.length !== data.events.length) throw new Error('Unexpected games returned');
+        const games = [];
+        for (const event of events) {
+            const comp = event.competitions?.[0];
+            const status = comp?.status?.type || event.status?.type;
+            if (!status?.completed || /cancel|postpon|no.contest/i.test(`${status.name} ${status.description}`)) continue;
+            const sides = comp.competitors || [];
+            if (sides.length !== 2 || sides.some(s => s.score == null || s.score === '' || !Number.isFinite(Number(s.score)))) throw new Error('Incomplete final score');
+            const pair = sides.map(s => ({team:normalizeRecordTeam(s.team?.abbreviation), score:Number(s.score)}));
+            if (pair.some(s => !Object.values(teamAbbreviations).includes(s.team))) throw new Error('Unknown team in score feed');
+            games.push({id:String(event.id), pair});
+        }
+        const result = {games, scheduled:events.length, final:events.length > 0 && games.length === events.length, time:Date.now()};
+        recordCache.set(key, result);
+        return result;
+    })();
+    recordPending.set(key, task);
+    try { return await task; } finally { recordPending.delete(key); }
+}
+function paintTeamRecords() {
+    const key = `${currentSeason}-${currentWeek}-${recordTiming.value}`;
+    document.querySelectorAll('.team-record').forEach(el => {
+        const r = recordView?.key === key ? recordView.records[el.dataset.team] : null;
+        el.textContent = r ? `${r[0]}-${r[1]}${r[2] ? '-'+r[2] : ''}` : '—';
+    });
+}
+async function updateTeamRecords(force = false) {
+    const season = currentSeason, week = currentWeek, timing = recordTiming.value;
+    const key = `${season}-${week}-${timing}`;
+    paintTeamRecords();
+    if (!force && (recordLoadingKey === key || (recordView?.key === key && Date.now()-recordView.time < recordRefreshMs))) return;
+    const request = ++recordRequest;
+    recordLoadingKey = key;
+    recordStatus.textContent = 'Updating records…';
+    const end = timing === 'entering' ? week-1 : week;
+    try {
+        const results = [];
+        for (let start=1; start<=end; start+=4) {
+            const batch = Array.from({length:Math.min(4,end-start+1)}, (_,i)=>loadRecordWeek(season,start+i,force));
+            results.push(...await Promise.all(batch));
+            if (request !== recordRequest) return;
+        }
+        const records = Object.fromEntries(Object.values(teamAbbreviations).map(a=>[a,[0,0,0]]));
+        const seen = new Set();
+        for (const result of results) for (const game of result.games) {
+            if (seen.has(game.id)) continue;
+            seen.add(game.id);
+            const [a,b] = game.pair;
+            records[a.team][a.score>b.score?0:a.score<b.score?1:2]++;
+            records[b.team][b.score>a.score?0:b.score<a.score?1:2]++;
+        }
+        if (request !== recordRequest) return;
+        recordView = {key,records,time:Date.now()};
+        paintTeamRecords();
+        const incomplete = results.some(r=>!r.final);
+        recordStatus.textContent = end === 0 ? 'Preseason baseline: 0–0' : incomplete ? 'Completed games only · week may be in progress or upcoming' : 'Final results through Week '+end;
+    } catch (error) {
+        if (request !== recordRequest) return;
+        recordStatus.textContent = recordView?.key === key ? 'Refresh failed · showing last loaded records' : 'Records unavailable · try Refresh records';
+        console.warn('NFL records:',error);
+    } finally { if (request === recordRequest) recordLoadingKey = null; }
+}
+recordTiming.addEventListener('change',()=>{localStorage.setItem('nflRecordTiming',recordTiming.value);updateTeamRecords();});
+document.getElementById('refreshRecords').addEventListener('click',()=>updateTeamRecords(true));
+setInterval(()=>{if (!document.hidden) updateTeamRecords();},recordRefreshMs);
+document.addEventListener('visibilitychange',()=>{if (!document.hidden) updateTeamRecords();});
 
 
 document.getElementById("seasonSelect").value = String(currentSeason);
