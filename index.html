@@ -292,7 +292,138 @@ teams = JSON.parse(
 
 
 
+let teamRecords = {};
+let recordRequestId = 0;
+const scoreboardCache = new Map();
 
+async function getWeekResults(season, week) {
+    const key = `${season}-${week}`;
+    const cached = scoreboardCache.get(key);
+
+    // Cache results for five minutes.
+    if (cached && Date.now() - cached.timestamp < 300000) {
+        return cached.events;
+    }
+
+    const url =
+        "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard" +
+        `?dates=${season}&seasontype=2&week=${week}&limit=100`;
+
+    const response = await fetch(url);
+
+    if (!response.ok) {
+        throw new Error("Could not retrieve NFL results.");
+    }
+
+    const data = await response.json();
+    const events = data.events || [];
+
+    scoreboardCache.set(key, {
+        timestamp: Date.now(),
+        events: events
+    });
+
+    return events;
+}
+
+async function updateTeamRecords() {
+    const requestId = ++recordRequestId;
+    const season = currentSeason;
+    const week = currentWeek;
+
+    const records = {};
+
+    defaultTeams.forEach(team => {
+        records[team] = {
+            wins: 0,
+            losses: 0,
+            ties: 0
+        };
+    });
+
+    try {
+        const requests = [];
+
+        // Retrieve all weeks preceding the selected week.
+        for (let w = 1; w < week; w++) {
+            requests.push(getWeekResults(season, w));
+        }
+
+        const weeklyResults = await Promise.all(requests);
+        const processedGames = new Set();
+
+        weeklyResults.flat().forEach(game => {
+            if (processedGames.has(game.id)) return;
+
+            const competition = game.competitions?.[0];
+
+            if (!competition) return;
+
+            // Ignore games that have not been completed.
+            if (!competition.status?.type?.completed) return;
+
+            const competitors = competition.competitors;
+
+            if (!competitors || competitors.length !== 2) return;
+
+            const first = competitors[0];
+            const second = competitors[1];
+
+            const firstTeam = first.team.displayName;
+            const secondTeam = second.team.displayName;
+
+            if (!records[firstTeam] || !records[secondTeam]) return;
+
+            const firstScore = Number(first.score);
+            const secondScore = Number(second.score);
+
+            if (!Number.isFinite(firstScore) ||
+                !Number.isFinite(secondScore)) return;
+
+            processedGames.add(game.id);
+
+            if (firstScore > secondScore) {
+                records[firstTeam].wins++;
+                records[secondTeam].losses++;
+            } else if (secondScore > firstScore) {
+                records[secondTeam].wins++;
+                records[firstTeam].losses++;
+            } else {
+                records[firstTeam].ties++;
+                records[secondTeam].ties++;
+            }
+        });
+
+        // Prevent outdated requests from changing another week's records.
+        if (requestId !== recordRequestId ||
+            season !== currentSeason ||
+            week !== currentWeek) return;
+
+        teamRecords = records;
+
+        document.querySelectorAll(".team-record").forEach(element => {
+            const record = teamRecords[element.dataset.team];
+
+            if (!record) return;
+
+            element.textContent =
+                `${record.wins}-${record.losses}` +
+                (record.ties ? `-${record.ties}` : "");
+        });
+
+    } catch (error) {
+        console.error("NFL records could not be loaded:", error);
+
+        if (requestId !== recordRequestId) return;
+
+        document.querySelectorAll(".team-record").forEach(element => {
+            element.textContent = "—";
+        });
+    }
+}
+
+// Automatically refresh records every five minutes.
+setInterval(updateTeamRecords, 300000);
 
 
 
@@ -343,7 +474,11 @@ document.getElementById("weekNavLabel").textContent =
 
                 <span style="width: 200px;">${team}</span>
 
+                <span class="team-record" data-team="${team}">—</span>
+
                 ${changeDisplay}
+
+                
 
                 <button onclick="moveUp(${index})">↑</button>
                 <button onclick="moveDown(${index})">↓</button>
@@ -352,6 +487,7 @@ document.getElementById("weekNavLabel").textContent =
     });
 
     setupDragAndDrop();
+    updateTeamRecords();
 }
 
     

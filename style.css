@@ -1024,6 +1024,27 @@ body > button:active {
     }
 }
 
+/* TEAM WIN-LOSS RECORDS */
+
+#rankings .ranking-card .team-record {
+    font-size: 15px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: #94a3b8;
+    min-width: 55px;
+    text-align: center;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+/* Mobile team records */
+
+@media (max-width: 600px) {
+    #rankings .ranking-card .team-record {
+        font-size: 11px;
+        min-width: 36px;
+    }
+}
 
 
 
