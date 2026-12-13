@@ -2,16 +2,6 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <!-- Google Analytics 4 -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-9WJFKFPMZ8"></script>
-    <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      gtag('js', new Date());
-      gtag('config', 'G-9WJFKFPMZ8', {allow_google_signals:false, allow_ad_personalization_signals:false});
-      window.trackRankingsEvent = function(name) { try { gtag('event', name, {sport:'NBA'}); } catch (_) {} };
-    </script>
-
     <meta charset="UTF-8">
 
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -408,7 +398,7 @@ function firstDate(){ const d=localStorage.getItem(baselineKey()); return d&&d<=
 function updateSeasonChangeButton(){document.getElementById('seasonChangeButton').value=seasonChangeMode?'season':'weekly';document.getElementById('seasonChangeLabel').textContent='Season Change'+(firstDate()?' · '+firstDate().slice(5):'');}
 function setSeasonBaseline(){const d=prompt('First ranked date (YYYY-MM-DD). Blank = automatic.',firstDate()||'');if(d===null)return;if(!d.trim())localStorage.removeItem(baselineKey());else if(validDate(d,currentSeason)&&d<=currentDate&&validRankings(readDate(d)))localStorage.setItem(baselineKey(),d);else {alert('Choose a saved ranking date.');return;}displayRankings();}
 function getRankChange(team,rank){const d=seasonChangeMode?firstDate():previousDate();if(!d||d===currentDate)return null;const r=readDate(d);return validRankings(r)?r.indexOf(team)+1-rank:null;}
-function saveRankings(){const rankingKey=key();const previousRanking=localStorage.getItem(rankingKey);const nextRanking=JSON.stringify(teams);localStorage.setItem(rankingKey,nextRanking);if(previousRanking!==nextRanking)window.trackRankingsEvent('ranking_saved');}
+function saveRankings(){localStorage.setItem(key(),JSON.stringify(teams));}
 function deleteRanking(){
     if(!validRankings(readDate(currentDate))) return;
     if(!confirm('Delete the saved ranking for '+dateLabel(currentDate)+'? This removes the date from your ranking history and cannot be undone without a backup.')) return;
@@ -441,6 +431,7 @@ function getContrastTextColor(hexColor) {
 
 
 function generateGraphic() {
+    const siteLink = new URL('./', window.location.href).href.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     const graphicWindow = window.open("", "_blank");
 
     if (!graphicWindow) {
@@ -449,7 +440,6 @@ function generateGraphic() {
     }
 
 
-    window.trackRankingsEvent('graphic_generated');
     // Snapshot the records for the ranking date displayed when the graphic opens.
     const graphicRecords = new Map(Array.from(document.querySelectorAll('.team-record'), el => [el.dataset.team, el.textContent.trim()]));
     function graphicRecordMarkup(id) {
@@ -913,14 +903,19 @@ function generateGraphic() {
                     font: 600 14px Arial, sans-serif; cursor: pointer; }
                 .graphic-record-toggle input { accent-color: #60a5fa; width: 16px; height: 16px; }
 
+            
+                .graphic-options { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 12px; }
+                .graphic-options .graphic-record-toggle { margin: 0; padding: 9px 12px; }
+                .hide-arrows .movement-plate { visibility: hidden !important; }
+                .hide-arrows .compact-movement { display: none; }
+                .graphic-site-link { display: none; }
+                .show-link .graphic-site-link { display: block; text-align: center; padding: 14px 20px; background: #0f172a; border-top: 2px solid #334155; color: #e2e8f0; font: 700 26px Arial, sans-serif; overflow-wrap: anywhere; }
             </style>
         </head>
 
         <body>
 
             <div class="download-controls">
-                <label class="graphic-record-toggle"><input id="includeRecords" type="checkbox"> Include Records</label>               
-                
                 <button id="downloadButton" onclick="downloadGraphic()">
                     Download PNG
                 </button>
@@ -932,6 +927,11 @@ function generateGraphic() {
                     Save Image
                 </button>
 
+                <div class="graphic-options">
+                    <label class="graphic-record-toggle"><input id="includeRecords" type="checkbox"> Include Records</label>
+                    <label class="graphic-record-toggle"><input id="includeArrows" type="checkbox" checked> Include Arrows</label>
+                    <label class="graphic-record-toggle"><input id="includeLink" type="checkbox"> Include Link</label>
+                </div>
             </div>
 
             <div class="preview-wrapper" id="previewWrapper">
@@ -964,6 +964,7 @@ function generateGraphic() {
                         </div>
                     </div>
 
+                    <div class="graphic-site-link">${siteLink}</div>
                 </div>
             </div>
 
@@ -996,14 +997,19 @@ function generateGraphic() {
 
 let preparedGraphicFile = null;
 const recordsToggle = document.getElementById("includeRecords");
-recordsToggle.addEventListener("change", () => {
+                const arrowsToggle = document.getElementById("includeArrows");
+                const linkToggle = document.getElementById("includeLink");
+                const graphicToggles = [recordsToggle, arrowsToggle, linkToggle];
+graphicToggles.forEach(toggle => toggle.addEventListener("change", () => {
     graphic.classList.toggle("show-records", recordsToggle.checked);
+                    graphic.classList.toggle("hide-arrows", !arrowsToggle.checked);
+                    graphic.classList.toggle("show-link", linkToggle.checked);
     resizePreview();
     preparedGraphicFile = null;
     const share = document.getElementById("shareButton");
     share.disabled = true;
     if (isIOS) { share.textContent = "Preparing Image..."; downloadGraphic(); }
-});
+}));
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
 
 if (isIOS) {
@@ -1023,7 +1029,6 @@ function shareGraphic() {
 
     if (navigator.canShare?.({ files: [preparedGraphicFile] })) {
         navigator.share({ files: [preparedGraphicFile] })
-            .then(() => { try { window.opener?.trackRankingsEvent?.('graphic_shared'); } catch (_) {} })
             .catch(error => {
                 if (error.name !== "AbortError") {
                     alert("Could not open the Share Sheet.");
@@ -1042,7 +1047,7 @@ function shareGraphic() {
                     const button = document.getElementById("downloadButton");
 
                     button.disabled = true;
-                    recordsToggle.disabled = true;
+                    graphicToggles.forEach(toggle => toggle.disabled = true);
                     button.textContent = "Generating PNG...";
 
                     try {
@@ -1123,7 +1128,6 @@ function shareGraphic() {
 
                             document.body.appendChild(link);
                             link.click();
-                            try { window.opener?.trackRankingsEvent?.('graphic_downloaded'); } catch (_) {}
                             link.remove();
 
                         } finally {
@@ -1139,7 +1143,7 @@ function shareGraphic() {
                         );
                     } finally {
                         button.disabled = false;
-                        recordsToggle.disabled = false;
+                        graphicToggles.forEach(toggle => toggle.disabled = false);
                         button.textContent = "Download PNG";
                     }
                 }

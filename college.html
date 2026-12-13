@@ -1,16 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <!-- Google Analytics 4 -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-9WJFKFPMZ8"></script>
-    <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      gtag('js', new Date());
-      gtag('config', 'G-9WJFKFPMZ8', {allow_google_signals:false, allow_ad_personalization_signals:false});
-      window.trackRankingsEvent = function(name) { try { gtag('event', name, {sport:'CFB'}); } catch (_) {} };
-    </script>
-
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>College Football Power Rankings</title>
@@ -575,11 +565,10 @@ function loadCollegeTeams() {
 }
 
 function saveRankings() {
-    const rankingKey = storageKey();
-    const previousRanking = localStorage.getItem(rankingKey);
-    const nextRanking = JSON.stringify(rankings);
-    localStorage.setItem(rankingKey, nextRanking);
-    if (previousRanking !== nextRanking) window.trackRankingsEvent('ranking_saved');
+    localStorage.setItem(
+        storageKey(),
+        JSON.stringify(rankings)
+    );
 }
 
 function getTeam(id) {
@@ -1121,6 +1110,7 @@ function changeSeason() {
 
 
 function generateGraphic() {
+    const siteLink = new URL('./', window.location.href).href.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     const chosen = rankings.slice(0, rankingSize);
     if (chosen.every(id => !id)) {
         alert("Add at least one team before generating a graphic.");
@@ -1135,7 +1125,6 @@ function generateGraphic() {
     }
 
 
-    window.trackRankingsEvent('graphic_generated');
     // Snapshot the records for the ranking date displayed when the graphic opens.
     const graphicRecords = new Map(Array.from(document.querySelectorAll('.team-record'), el => [el.dataset.teamId, el.textContent.trim()]));
     function graphicRecordMarkup(id) {
@@ -1665,16 +1654,27 @@ function generateGraphic() {
                     font: 600 14px Arial, sans-serif; cursor: pointer; }
                 .graphic-record-toggle input { accent-color: #60a5fa; width: 16px; height: 16px; }
 
+            
+                .graphic-options { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 12px; }
+                .graphic-options .graphic-record-toggle { margin: 0; padding: 9px 12px; }
+                .hide-arrows .movement-plate { visibility: hidden !important; }
+                .hide-arrows .compact-movement { display: none; }
+                .graphic-site-link { display: none; }
+                .show-link .graphic-site-link { display: block; text-align: center; padding: 14px 20px; background: #0f172a; border-top: 2px solid #334155; color: #e2e8f0; font: 700 26px Arial, sans-serif; overflow-wrap: anywhere; }
             </style>
         </head>
 
         <body>
 
             <div class="download-controls">
-                <label class="graphic-record-toggle"><input id="includeRecords" type="checkbox"> Include Records</label>
                 <button id="downloadButton" onclick="downloadGraphic()" disabled>
                     Preparing image...
                 </button>
+                <div class="graphic-options">
+                    <label class="graphic-record-toggle"><input id="includeRecords" type="checkbox"> Include Records</label>
+                    <label class="graphic-record-toggle"><input id="includeArrows" type="checkbox" checked> Include Arrows</label>
+                    <label class="graphic-record-toggle"><input id="includeLink" type="checkbox"> Include Link</label>
+                </div>
             </div>
 
             <div class="preview-wrapper" id="previewWrapper">
@@ -1695,6 +1695,7 @@ ${columnMarkup}
                         </div>
                     </div>
 
+                    <div class="graphic-site-link">${siteLink}</div>
                 </div>
             </div>
 
@@ -1862,7 +1863,6 @@ ${columnMarkup}
                     if (mobileApple && navigator.canShare?.({ files: [preparedFile] })) {
                         try {
                             await navigator.share({ files: [preparedFile] });
-                            try { window.opener?.trackRankingsEvent?.('graphic_shared'); } catch (_) {}
                         } catch (error) {
                             if (error.name !== "AbortError") {
                                 alert("Could not share image: " + error.message);
@@ -1876,13 +1876,15 @@ ${columnMarkup}
                     link.href = preparedBlobUrl;
                     document.body.appendChild(link);
                     link.click();
-                            try { window.opener?.trackRankingsEvent?.('graphic_downloaded'); } catch (_) {}
                     link.remove();
                 }
 
                 const recordsToggle = document.getElementById("includeRecords");
+                const arrowsToggle = document.getElementById("includeArrows");
+                const linkToggle = document.getElementById("includeLink");
+                const graphicToggles = [recordsToggle, arrowsToggle, linkToggle];
                 async function refreshPreparedGraphic() {
-                    recordsToggle.disabled = true;
+                    graphicToggles.forEach(toggle => toggle.disabled = true);
                     const button = document.getElementById("downloadButton");
                     button.disabled = true;
                     button.textContent = "Preparing image...";
@@ -1890,10 +1892,12 @@ ${columnMarkup}
                     if (preparedBlobUrl) URL.revokeObjectURL(preparedBlobUrl);
                     preparedBlobUrl = null;
                     graphic.classList.toggle("show-records", recordsToggle.checked);
+                    graphic.classList.toggle("hide-arrows", !arrowsToggle.checked);
+                    graphic.classList.toggle("show-link", linkToggle.checked);
                     resizePreview();
-                    try { await prepareGraphic(); } finally { recordsToggle.disabled = false; }
+                    try { await prepareGraphic(); } finally { graphicToggles.forEach(toggle => toggle.disabled = false); }
                 }
-                recordsToggle.addEventListener("change", refreshPreparedGraphic);
+                graphicToggles.forEach(toggle => toggle.addEventListener("change", refreshPreparedGraphic));
                 refreshPreparedGraphic();
             <\/script>
 
