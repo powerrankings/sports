@@ -475,7 +475,7 @@ button, select {
     <button onclick="previousWeek()" title="Previous Week" aria-label="Previous Week"><i data-lucide="chevron-left"></i></button>
     <span id="weekLabel">Week 1</span>
     <button onclick="nextWeek()" title="Next Week" aria-label="Next Week"><i data-lucide="chevron-right"></i></button>
-    <div class="size-group"><button id="top10Button" onclick="setRankingSize(10)">Top 10</button><button id="top25Button" onclick="setRankingSize(25)">Top 25</button></div>
+    <select id="rankingSizeSelect" aria-label="Number of teams to rank" title="Number of teams to rank" onchange="setRankingSize(Number(this.value))"><option value="25">Top 25</option><option value="24">Top 24</option><option value="23">Top 23</option><option value="22">Top 22</option><option value="21">Top 21</option><option value="20">Top 20</option><option value="19">Top 19</option><option value="18">Top 18</option><option value="17">Top 17</option><option value="16">Top 16</option><option value="15">Top 15</option><option value="14">Top 14</option><option value="13">Top 13</option><option value="12">Top 12</option><option value="11">Top 11</option><option value="10">Top 10</option><option value="9">Top 9</option><option value="8">Top 8</option><option value="7">Top 7</option><option value="6">Top 6</option><option value="5">Top 5</option><option value="4">Top 4</option><option value="3">Top 3</option><option value="2">Top 2</option><option value="1">Top 1</option></select>
   </div>
   <div class="toolbar-row toolbar-actions">
     <button onclick="copyPreviousWeek()" title="Copy Previous Week's Rankings"><i data-lucide="copy"></i> Copy Previous</button>
@@ -526,12 +526,22 @@ let currentWeek = Number(
     localStorage.getItem("college_currentWeek")
 ) || 1;
 
-let rankingSize = Number(
-    localStorage.getItem("college_rankingSize")
-) || 25;
+function validRankingSize(size) {
+    return Number.isInteger(size) && size >= 1 && size <= 25;
+}
+const legacySize = Number(localStorage.getItem("college_rankingSize"));
+const defaultRankingSize = legacySize === 10 ? 10 : 25;
+function sizeKey(season = currentSeason, week = currentWeek) {
+    return "college_rankingSize_" + season + "_week_" + week;
+}
+function loadRankingSize(fallback = defaultRankingSize) {
+    const size = Number(localStorage.getItem(sizeKey()));
+    return validRankingSize(size) ? size : fallback;
+}
+let rankingSize = loadRankingSize();
 
-// All weeks hold 25 positions.
-// Top 10 only changes the number of visible positions.
+// Keep all 25 positions for backward-compatible backups and to retain hidden teams.
+// Each week has its own visible ranking count.
 const EMPTY_RANKINGS = Array(25).fill(null);
 
 function storageKey() {
@@ -579,6 +589,7 @@ function saveRankings() {
     const previousRanking = localStorage.getItem(rankingKey);
     const nextRanking = JSON.stringify(rankings);
     localStorage.setItem(rankingKey, nextRanking);
+    localStorage.setItem(sizeKey(), String(rankingSize));
     if (previousRanking !== nextRanking) window.trackRankingsEvent('ranking_saved');
 }
 
@@ -639,7 +650,8 @@ function getMovement(teamId, currentRank) {
 
     if (!Array.isArray(previous)) return "";
 
-    const oldIndex = previous.indexOf(teamId);
+    const previousSize = Number(localStorage.getItem(sizeKey(currentSeason, comparisonWeek())));
+    const oldIndex = previous.slice(0, validRankingSize(previousSize) ? previousSize : 25).indexOf(teamId);
 
     if (oldIndex < 0) return '<span class="movement new">NEW</span>';
 
@@ -725,15 +737,7 @@ function displayRankings() {
     document.getElementById("weekLabel").textContent =
         "Week " + currentWeek;
 
-    document.getElementById("top10Button")
-        .classList.toggle(
-            "selected", rankingSize === 10
-        );
-
-    document.getElementById("top25Button")
-        .classList.toggle(
-            "selected", rankingSize === 25
-        );
+    document.getElementById("rankingSizeSelect").value = String(rankingSize);
 
     const container = document.getElementById("rankings");
     container.innerHTML = "";
@@ -873,7 +877,7 @@ function showTeamResults(index, input, menu) {
     const matches = collegeTeams.filter(team => {
         const alreadyUsed = rankings.some(
             (id, position) =>
-                position !== index && id === team.id
+                position !== index && position < rankingSize && id === team.id
         );
 
         if (alreadyUsed) return false;
@@ -917,13 +921,12 @@ function showTeamResults(index, input, menu) {
 }
 
 function selectTeam(index, id) {
-    if (rankings.some(
-        (existing, position) =>
-            position !== index && existing === id
-    )) {
-        return;
+    const existingIndex = rankings.indexOf(id);
+    if (existingIndex !== -1 && existingIndex !== index) {
+        if (existingIndex < rankingSize) return;
+        // A team in a hidden slot can be selected without creating duplicates.
+        rankings[existingIndex] = rankings[index];
     }
-
     rankings[index] = id;
     saveRankings();
     displayRankings();
@@ -1005,15 +1008,10 @@ function setupCardDragging(card) {
 }
 
 function setRankingSize(size) {
-    if (size !== 10 && size !== 25) return;
+    if (!validRankingSize(size)) return;
 
     rankingSize = size;
-
-    localStorage.setItem(
-        "college_rankingSize",
-        String(size)
-    );
-
+    saveRankings();
     displayRankings();
 }
 
@@ -1035,11 +1033,13 @@ function sortAlphabetically() {
 }
 function downloadBackup() {
     saveRankings();
-    const data = {type:"college-power-rankings-backup",version:1,currentSeason,currentWeek,rankingSize,weeks:{}};
+    const data = {type:"college-power-rankings-backup",version:1,currentSeason,currentWeek,rankingSize,weeks:{},sizes:{}};
     for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
         if (/^college_rankings_\d{4}_week_\d{1,2}$/.test(key)) {
             data.weeks[key] = JSON.parse(localStorage.getItem(key));
+            const weekSize = Number(localStorage.getItem(key.replace("college_rankings_", "college_rankingSize_")));
+            if (validRankingSize(weekSize)) data.sizes[key] = weekSize;
         }
     }
     const url = URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
@@ -1057,9 +1057,18 @@ async function restoreBackup(event) {
         if (data.type !== "college-power-rankings-backup" || data.version !== 1 || !data.weeks || typeof data.weeks !== "object") throw new Error("Invalid college backup file.");
         const entries=Object.entries(data.weeks);
         if (!entries.length || entries.some(([key,value]) => !/^college_rankings_\d{4}_week_(?:[1-9]|1[0-8])$/.test(key) || !Array.isArray(value) || value.length !== 25 || value.some(id => id !== null && typeof id !== "string"))) throw new Error("Invalid rankings in backup.");
+        const sizes = data.sizes ?? {};
+        if (typeof sizes !== "object" || Array.isArray(sizes) || Object.entries(sizes).some(([key,size]) => !Object.prototype.hasOwnProperty.call(data.weeks,key) || !validRankingSize(size))) throw new Error("Invalid ranking counts in backup.");
         if(!confirm("Restore " + entries.length + " saved college week(s)? Existing matching weeks will be overwritten."))return;
-        for (const [key,value] of entries) localStorage.setItem(key,JSON.stringify(value));
-        rankings=loadRankings(); displayRankings(); alert("College rankings restored.");
+        for (const [key,value] of entries) {
+            localStorage.setItem(key,JSON.stringify(value));
+            const countKey = key.replace("college_rankings_", "college_rankingSize_");
+            const count = sizes[key];
+            if (validRankingSize(count)) localStorage.setItem(countKey,String(count));
+            else if (validRankingSize(data.rankingSize)) localStorage.setItem(countKey,String(data.rankingSize));
+            else localStorage.removeItem(countKey);
+        }
+        rankingSize=loadRankingSize(); rankings=loadRankings(); displayRankings(); alert("College rankings restored.");
     } catch(error) { alert("Could not restore backup: " + error.message); }
     finally { input.value=""; }
 }
@@ -1070,6 +1079,7 @@ function nextWeek() {
     saveRankings();
 
     const oldRankings = [...rankings];
+    const oldSize = rankingSize;
 
     currentWeek++;
     localStorage.setItem(
@@ -1079,9 +1089,11 @@ function nextWeek() {
     const existing = localStorage.getItem(storageKey());
 
     if (existing) {
+        rankingSize = loadRankingSize();
         rankings = loadRankings();
     } else {
-        // Carry the previous week's order forward.
+        // Carry the previous week's order and count forward.
+        rankingSize = loadRankingSize(oldSize);
         rankings = oldRankings;
         saveRankings();
     }
@@ -1100,6 +1112,7 @@ function previousWeek() {
         "college_currentWeek", String(currentWeek)
     );
 
+    rankingSize = loadRankingSize();
     rankings = loadRankings();
     displayRankings();
 }
@@ -1115,6 +1128,7 @@ function changeSeason() {
 
     localStorage.setItem("college_currentWeek", "1");
 
+    rankingSize = loadRankingSize();
     rankings = loadRankings();
     displayRankings();
 }
@@ -1162,7 +1176,8 @@ function generateGraphic() {
 
         if (!Array.isArray(previousRankings)) return null;
 
-        const oldIndex = previousRankings.indexOf(teamId);
+        const previousSize = Number(localStorage.getItem(sizeKey(currentSeason, comparisonWeek())));
+        const oldIndex = previousRankings.slice(0, validRankingSize(previousSize) ? previousSize : 25).indexOf(teamId);
         if (oldIndex < 0) return "new";
 
         return (oldIndex + 1) - currentRank;
@@ -1242,8 +1257,9 @@ function generateGraphic() {
         return `<div class="movement-plate empty"></div>`;
     }
 
-    const columnCount = rankingSize === 10 ? 1 : 5;
-    const graphicWidth = rankingSize === 10 ? 980 : 1200;
+    const compactGraphic = rankingSize <= 12;
+    const columnCount = compactGraphic ? 1 : 5;
+    const graphicWidth = compactGraphic ? 980 : 1200;
     const columns = Array(columnCount).fill("");
 
     // Both graphic layouts use the same audited school colors from embeddedCollegeTeams.
@@ -1268,7 +1284,7 @@ function generateGraphic() {
         const logoFilter = needsOutline
             ? "drop-shadow(1px 0 0 rgba(255,255,255,.96)) drop-shadow(-1px 0 0 rgba(255,255,255,.96)) drop-shadow(0 1px 0 rgba(255,255,255,.96)) drop-shadow(0 -1px 0 rgba(255,255,255,.96)) drop-shadow(1px 1px 0 rgba(255,255,255,.92)) drop-shadow(-1px 1px 0 rgba(255,255,255,.92)) drop-shadow(1px -1px 0 rgba(255,255,255,.92)) drop-shadow(-1px -1px 0 rgba(255,255,255,.92)) drop-shadow(0 2px 2px rgba(0,0,0,.42))"
             : "drop-shadow(0 0 1.3px rgba(255,255,255,.8)) drop-shadow(0 2px 2px rgba(0,0,0,.45))";
-        const card = rankingSize === 10 ? `
+        const card = compactGraphic ? `
             <div class="graphic-tile">
             <div class="team-card compact-team" style="background-color:${rowColor}">
                 <div class="compact-rank">${rank}</div>
@@ -1325,7 +1341,7 @@ function generateGraphic() {
 
                 body {
                     margin: 0;
-                    padding: ${rankingSize === 10 ? "12px 14px" : "20px"};
+                    padding: ${compactGraphic ? "12px 14px" : "20px"};
                     background: #05070c;
                     font-family: Arial, Helvetica, sans-serif;
                     overflow-x: hidden;
@@ -1384,7 +1400,7 @@ function generateGraphic() {
                     );
                     color: white;
                     text-align: center;
-                    padding: ${rankingSize === 10 ? "14px 18px 10px" : "24px 20px 18px"};
+                    padding: ${compactGraphic ? "14px 18px 10px" : "24px 20px 18px"};
                     border-bottom: 3px solid #334155;
                 }
 
@@ -1396,9 +1412,9 @@ function generateGraphic() {
                 .header h1 {
                     margin: 0;
                     font-family: "Teko", Arial, sans-serif;
-                    font-size: ${rankingSize === 10 ? 55 : 72}px;
+                    font-size: ${compactGraphic ? 55 : 72}px;
                     font-weight: 700;
-                    letter-spacing: ${rankingSize === 10 ? 1 : 3}px;
+                    letter-spacing: ${compactGraphic ? 1 : 3}px;
                     line-height: 0.95;
                     color: #f8fafc;
                     text-transform: uppercase;
@@ -1408,7 +1424,7 @@ function generateGraphic() {
                 .header-week {
                     margin-top: 8px;
                     font-family: "Teko", Arial, sans-serif;
-                    font-size: ${rankingSize === 10 ? 30 : 40}px;
+                    font-size: ${compactGraphic ? 30 : 40}px;
                     font-weight: 600;
                     letter-spacing: 2px;
                     line-height: 1;
@@ -1418,7 +1434,7 @@ function generateGraphic() {
                 }
 
                 .content {
-                    padding: ${rankingSize === 10 ? "12px 14px" : "20px"};
+                    padding: ${compactGraphic ? "12px 14px" : "20px"};
                     background: #05070c;
                 }
 
@@ -1431,12 +1447,12 @@ function generateGraphic() {
                 .column {
                     display: flex;
                     flex-direction: column;
-                    gap: ${rankingSize === 10 ? 3 : 12}px;
+                    gap: ${compactGraphic ? 3 : 12}px;
                     min-width: 0;
                 }
 
                 .team-card {
-                    height: ${rankingSize === 10 ? 86 : 160}px;
+                    height: ${compactGraphic ? 86 : 160}px;
                     position: relative;
                     overflow: hidden;
                     border-radius: 9px;
@@ -1448,11 +1464,11 @@ function generateGraphic() {
 
                 .team-logo {
                     position: absolute;
-                    width: ${rankingSize === 10 ? 132 : 180}px;
-                    height: ${rankingSize === 10 ? 132 : 180}px;
+                    width: ${compactGraphic ? 132 : 180}px;
+                    height: ${compactGraphic ? 132 : 180}px;
                     left: 50%;
                     top: 59%;
-                    transform: translate(-50%, -50%) scale(${rankingSize === 10 ? 1 : 1.12});
+                    transform: translate(-50%, -50%) scale(${compactGraphic ? 1 : 1.12});
                     object-fit: contain;
                     opacity: 1;
                     z-index: 1;
