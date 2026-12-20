@@ -1011,7 +1011,7 @@ function setRankingSize(size) {
     if (!validRankingSize(size)) return;
 
     rankingSize = size;
-    saveRankings();
+    localStorage.setItem(sizeKey(), String(size));
     displayRankings();
 }
 
