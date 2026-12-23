@@ -1,0 +1,49 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'"><title>Ranking Storage Diagnostic</title><style>body{font-family:system-ui,sans-serif;margin:0;background:#111827;color:#f9fafb;padding:24px}main{max-width:520px;margin:auto}h1{font-size:24px;line-height:1.2}h2{font-size:19px;margin:0 0 6px}section{background:#1f2937;border:1px solid #374151;border-radius:12px;padding:16px;margin:12px 0}p,li{line-height:1.5}ul{padding-left:22px}.summary{font-weight:600}.note{background:#26334a;border-radius:10px;padding:12px}button{font:inherit;font-weight:600;background:#f9fafb;color:#111827;border:0;border-radius:8px;padding:12px 18px}</style></head><body><main><h1>Ranking Storage Diagnostic</h1><p>This page only reads the saved ranking records in this browser. It does not modify, upload, or collect them. It cannot determine the historical reason for deleted data.</p><div id="result" role="status" aria-live="polite">Checking browser storage…</div><button id="refresh" type="button">Check again</button><noscript>JavaScript is required for this read-only check.</noscript></main><script>
+function inspectStorage(storage) {
+  const result={total:0, groups:{NFL:[], 'College football':[],NBA:[]}, unreadable:[],matchingOther:0};
+  result.total=storage.length;
+  for(let i=0;i<result.total;i++){
+    const k=storage.key(i);
+    if(typeof k!=='string')continue;
+    let m, sport, label, expected;
+    if((m=k.match(/^rankings_(\d{4})_week_(\d{1,2})$/))){sport='NFL';label=m[1]+' · Week '+m[2];expected=32;}
+    else if((m=k.match(/^rankings_week_(\d{1,2})$/))){sport='NFL';label='Legacy · Week '+m[1];expected=32;}
+    else if((m=k.match(/^college_rankings_(\d{4})_week_(\d{1,2})$/))){sport='College football';label=m[1]+' · Week '+m[2];expected=25;}
+    else if((m=k.match(/^college_rankings_week_(\d{1,2})$/))){sport='College football';label='Legacy · Week '+m[1];expected=25;}
+    else if((m=k.match(/^nba_rankings_(\d{4})_(\d{4}-\d{2}-\d{2})$/))){sport='NBA';label=m[2];expected=30;}
+    else if((m=k.match(/^nba_rankings_(\d{4}-\d{2}-\d{2})$/))){sport='NBA';label='Legacy · '+m[1];expected=30;}
+    else {if(/rankings/i.test(k))result.matchingOther++;continue;}
+    let count=0, valid=false;
+    try {const a=JSON.parse(storage.getItem(k));
+      if(Array.isArray(a)){count=a.filter(v=>v!==null&&v!==undefined&&v!=='').length; valid=sport==='College football'?count>0&&a.length<=25:a.length===expected&&count===expected&&new Set(a).size===expected;}
+    }catch(e){result.unreadable.push(label);}
+    result.groups[sport].push({label,count,valid});
+  }
+  return result;
+}
+function render() {
+  const main=document.getElementById('result');
+  const add=(parent,tag,value,cls)=>{let e=document.createElement(tag);e.textContent=value;if(cls)e.className=cls;parent.appendChild(e);return e;};
+  main.replaceChildren();
+  try {
+    const r=inspectStorage(window.localStorage);
+    add(main,'p','Browser storage entries: '+r.total,'summary');
+    let total=0;
+    for(const [sport,rows] of Object.entries(r.groups)){
+      total+=rows.length;
+      const section=main.appendChild(document.createElement('section'));
+      add(section,'h2',sport);
+      add(section,'p',rows.length+' ranking record'+(rows.length===1?'':'s')+' found · '+rows.filter(x=>x.valid).length+' structurally readable','summary');
+      if(!rows.length){add(section,'p','No matching saved ranking records.');continue;}
+      const ul=section.appendChild(document.createElement('ul'));
+      for(const row of rows.sort((a,b)=>a.label.localeCompare(b.label,undefined,{numeric:true}))){
+        add(ul,'li',row.label+' — '+row.count+' filled positions'+(row.valid?'':' · incomplete or invalid'));
+      }
+    }
+    add(main,'p',total===0?'No recognized ranking records were found in this browser’s current storage. This does not explain why earlier records disappeared.':'Ranking records are present in this browser’s storage. If the builder shows none, its display or selection needs further investigation.','note');
+    if(r.matchingOther)add(main,'p',r.matchingOther+' other ranking-related storage entries found (not recognized as saved records).');
+    if(r.unreadable.length)add(main,'p','Unreadable ranking entries: '+r.unreadable.length);
+  }catch(e){add(main,'p','This browser prevented access to local storage. The diagnostic cannot determine whether your records exist.','note');}
+}
+render(); document.getElementById('refresh').addEventListener('click',render);
+</script></body></html>
