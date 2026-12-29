@@ -26,7 +26,7 @@
 <meta property="og:url" content="https://powerrankings.github.io/sports/">
     
     
-    <link rel="stylesheet" href="style.css?v=13">
+    <link rel="stylesheet" href="style.css?v=14">
 
 
      <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
@@ -78,9 +78,9 @@
         <option value="2030">2030</option>
     </select>
     <span class="toolbar-divider"></span>
-    <button onclick="previousWeek()" title="Previous Week" aria-label="Previous Week"><i data-lucide="chevron-left"></i></button>
-    <span id="weekNavLabel">Week 1</span>
-    <button onclick="nextWeek()" title="Next Week" aria-label="Next Week"><i data-lucide="chevron-right"></i></button>
+    <button onclick="changeWeek(currentWeek - 1)" title="Previous Week" aria-label="Previous Week"><i data-lucide="chevron-left"></i></button>
+    <select id="weekSelect" aria-label="Week" title="Jump to week" onchange="changeWeek(Number(this.value))"></select>
+    <button onclick="changeWeek(currentWeek + 1)" title="Next Week" aria-label="Next Week"><i data-lucide="chevron-right"></i></button>
     
   </div>
   <div class="toolbar-row toolbar-actions">
@@ -140,6 +140,10 @@ if (today.getMonth() === 0 || today.getMonth() === 1) {
 }
 
 let currentWeek = Number(localStorage.getItem("currentWeek")) || 1;
+const weekSelect = document.getElementById("weekSelect");
+for (let week = 1; week <= 18; week++) {
+    weekSelect.add(new Option("Week " + week, String(week)));
+}
 
 
 function migrate2026Rankings() {
@@ -289,10 +293,8 @@ teams = JSON.parse(
 
 function displayRankings() {
     updateSeasonChangeButton();
-
-
-document.getElementById("weekNavLabel").textContent =
-    "Week " + currentWeek;
+    weekSelect.value = String(currentWeek);
+    document.getElementById("weekTitle").textContent = "Week " + currentWeek + " Rankings";
 
     let rankingsDiv = document.getElementById("rankings");
     rankingsDiv.innerHTML = "";
@@ -922,9 +924,6 @@ async function restoreBackup(event) {
         document.getElementById("seasonSelect").value =
             String(currentSeason);
 
-        document.getElementById("weekTitle").textContent =
-            "Week " + currentWeek + " Rankings";
-
         displayRankings();
 
         alert("Backup restored successfully!");
@@ -943,50 +942,19 @@ async function restoreBackup(event) {
 
 
 
-function nextWeek() {
-    if (currentWeek === 18) return;
-
+function changeWeek(week) {
+    if (!Number.isInteger(week) || week < 1 || week > 18 || week === currentWeek) return;
     saveRankings();
 
-    currentWeek++;
-    localStorage.setItem("currentWeek", currentWeek);
-
-    const key = "rankings_" + currentSeason + "_week_" + currentWeek;
-    const savedWeek = localStorage.getItem(key);
-
-    if (savedWeek) {
-        teams = JSON.parse(savedWeek);
-    } else {
-        // Start a new week using the previous week's order
-        saveRankings();
+    // Carry forward the most recent saved order without creating skipped weeks.
+    let source = week;
+    while (source > currentWeek && localStorage.getItem("rankings_" + currentSeason + "_week_" + source) === null) {
+        source--;
     }
-
-    document.getElementById("weekTitle").textContent =
-        "Week " + currentWeek + " Rankings";
-
-    displayRankings();
-}
-
-function previousWeek() {
-    if (currentWeek === 1) return;
-
-    saveRankings();
-
-    currentWeek--;
-    localStorage.setItem("currentWeek", currentWeek);
-
-    const key = "rankings_" + currentSeason + "_week_" + currentWeek;
-    const savedWeek = localStorage.getItem(key);
-
-    if (savedWeek) {
-        teams = JSON.parse(savedWeek);
-    } else {
-        teams = [...defaultTeams];
-    }
-
-    document.getElementById("weekTitle").textContent =
-        "Week " + currentWeek + " Rankings";
-
+    teams = readRankedWeek(source) || [...defaultTeams];
+    currentWeek = week;
+    localStorage.setItem("currentWeek", String(week));
+    if (source !== week) saveRankings();
     displayRankings();
 }
 
@@ -1051,9 +1019,6 @@ function changeSeason() {
         ? JSON.parse(savedRankings)
         : [...defaultTeams];
 
-    document.getElementById("weekTitle").textContent =
-        "Week 1 Rankings";
-
     displayRankings();
 }
 
@@ -1080,10 +1045,6 @@ function sortAlphabetically() {
 
 
 
-document.getElementById("weekTitle").textContent =
-    "Week " + currentWeek + " Rankings";
-
-    
 updateAllWeeks();
 
 
@@ -1219,7 +1180,7 @@ function generateGraphic() {
                 <img
                     class="team-logo"
                     src="${logoUrl}"
-                    data-neon="${siteLink}assets/nfl/neon-glass/${teamAbbreviations[team]}.webp"
+                    data-neon="${siteLink}assets/nfl/neon-glass/${teamAbbreviations[team]}.webp?v=2"
                     crossorigin="anonymous"
                     alt="${team} logo"
                 >
@@ -1552,8 +1513,8 @@ function generateGraphic() {
                     visibility: hidden;
                 }
 
-                /* The Neon Glass artwork includes the entire 275 x 156 card face. */
-                .neon-glass .team-card { background: #05070c !important; border-color: #334155; }
+                /* Match the 550 x 392 artwork at the 2x PNG export resolution. */
+                .neon-glass .team-card { height: 200px; background: #05070c !important; border-color: #334155; }
                 .neon-glass .team-logo {
                     inset: 0;
                     width: 100%;
@@ -1563,14 +1524,14 @@ function generateGraphic() {
                 }
                 .neon-glass .rank-plate,
                 .neon-glass .movement-plate {
-                    height: 40px;
+                    height: 34px;
                     background: rgba(10, 17, 32, .92);
                     border-width: 1px;
                 }
-                .neon-glass .rank-plate { width: 46px; }
-                .neon-glass .rank-number { font-size: 29px; }
-                .neon-glass .movement-plate { min-width: 46px; gap: 3px; padding: 4px 6px; }
-                .neon-glass .double-chevron { width: 25px; height: 25px; }
+                .neon-glass .rank-plate { width: 42px; }
+                .neon-glass .rank-number { font-size: 28px; }
+                .neon-glass .movement-plate { min-width: 42px; gap: 2px; padding: 3px 4px; }
+                .neon-glass .double-chevron { width: 21px; height: 21px; }
                 .neon-glass .movement-number { font-size: 22px; }
             
                 /* Separate footer outside the original clipped logo card. */

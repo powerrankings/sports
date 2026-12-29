@@ -1008,26 +1008,6 @@ body > button:active {
 
 
 
-#weekNavLabel {
-    color: #f8fafc;
-    font-size: 14px;
-    font-weight: 700;
-    white-space: nowrap;
-    padding: 0 8px;
-    flex-shrink: 0;
-}
-
-@media (max-width: 600px) {
-    #weekNavLabel {
-        font-size: 12px;
-        padding: 0 3px;
-    }
-}
-
-
-
-
-
 /* Week-specific NFL records */
 .record-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px; margin:12px auto; color:#aebed4; font-size:13px; }
 .record-toolbar select,.record-toolbar button { background:#17243b; color:#f8fafc; border:1px solid #526783; border-radius:6px; padding:7px 9px; font:inherit; cursor:pointer; }
@@ -1047,7 +1027,7 @@ body > button:active {
 .rank-toolbar .toolbar-row { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:5px; padding:3px 0; }
 .rank-toolbar .toolbar-actions { border-top:1px solid #405574; margin-top:4px; padding-top:7px; }
 .rank-toolbar select { color:#fff; background:#243955; border:1px solid #466080; border-radius:7px; padding:8px 9px; font-size:13px; font-weight:600; max-width:100%; }
-.rank-toolbar #seasonSelect { font-size:14px; padding:7px 10px; }
+.rank-toolbar #seasonSelect, .rank-toolbar #weekSelect { font-size:14px; padding:7px 10px; cursor:pointer; }
 .rank-toolbar .toolbar-divider { display:block; height:23px; margin:0 4px; }
 .rank-toolbar .toolbar-menu { position:relative; }
 .rank-toolbar .toolbar-menu summary { list-style:none; cursor:pointer; display:flex; align-items:center; justify-content:center; border-radius:6px; padding:8px 10px; color:#fff; }

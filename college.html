@@ -112,12 +112,6 @@ button, select {
     border-color: #77aeef;
 }
 
-#weekLabel {
-    font-size: 14px;
-    font-weight: bold;
-    white-space: nowrap;
-}
-
 #rankings {
     max-width: 900px;
     margin: 15px auto 55px;
@@ -376,7 +370,6 @@ button, select {
     .toolbar button {padding:9px 7px; font-size:11px;}
     .toolbar button svg {width:15px; height:15px;}
     .toolbar-divider {display:none;}
-    #weekLabel {font-size:12px;}
 }
 
 /* College header: conference logos surround the title, as on the NFL page. */
@@ -432,7 +425,12 @@ button, select {
 .rank-toolbar .toolbar-row { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:5px; padding:3px 0; }
 .rank-toolbar .toolbar-actions { border-top:1px solid #405574; margin-top:4px; padding-top:7px; }
 .rank-toolbar select { color:#fff; background:#243955; border:1px solid #466080; border-radius:7px; padding:8px 9px; font-size:13px; font-weight:600; max-width:100%; }
-.rank-toolbar #seasonSelect { font-size:14px; padding:7px 10px; }
+.rank-toolbar #seasonSelect, .rank-toolbar #weekSelect { font-size:14px; padding:7px 10px; }
+.rank-toolbar .toolbar-navigation { flex-wrap:nowrap; }
+@media (max-width: 420px) {
+    .rank-toolbar #seasonSelect, .rank-toolbar #weekSelect { font-size:13px; padding:8px 5px; }
+    .rank-toolbar .toolbar-navigation .toolbar-divider { display:none; }
+}
 .rank-toolbar .toolbar-divider { display:block; height:23px; margin:0 4px; }
 .rank-toolbar .toolbar-menu { position:relative; }
 .rank-toolbar .toolbar-menu summary { list-style:none; cursor:pointer; display:flex; align-items:center; justify-content:center; border-radius:6px; padding:8px 10px; color:#fff; }
@@ -479,9 +477,9 @@ button, select {
         <option value="2030">2030</option>
     </select>
     <span class="toolbar-divider"></span>
-    <button onclick="previousWeek()" title="Previous Week" aria-label="Previous Week"><i data-lucide="chevron-left"></i></button>
-    <span id="weekLabel">Week 1</span>
-    <button onclick="nextWeek()" title="Next Week" aria-label="Next Week"><i data-lucide="chevron-right"></i></button>
+    <button onclick="changeWeek(currentWeek - 1)" title="Previous Week" aria-label="Previous Week"><i data-lucide="chevron-left"></i></button>
+    <select id="weekSelect" aria-label="Week" title="Jump to week" onchange="changeWeek(Number(this.value))"></select>
+    <button onclick="changeWeek(currentWeek + 1)" title="Next Week" aria-label="Next Week"><i data-lucide="chevron-right"></i></button>
     <select id="rankingSizeSelect" aria-label="Number of teams to rank" title="Number of teams to rank" onchange="setRankingSize(Number(this.value))"><option value="25">Top 25</option><option value="24">Top 24</option><option value="23">Top 23</option><option value="22">Top 22</option><option value="21">Top 21</option><option value="20">Top 20</option><option value="19">Top 19</option><option value="18">Top 18</option><option value="17">Top 17</option><option value="16">Top 16</option><option value="15">Top 15</option><option value="14">Top 14</option><option value="13">Top 13</option><option value="12">Top 12</option><option value="11">Top 11</option><option value="10">Top 10</option><option value="9">Top 9</option><option value="8">Top 8</option><option value="7">Top 7</option><option value="6">Top 6</option><option value="5">Top 5</option><option value="4">Top 4</option><option value="3">Top 3</option><option value="2">Top 2</option><option value="1">Top 1</option></select>
   </div>
   <div class="toolbar-row toolbar-actions">
@@ -532,6 +530,10 @@ if (today.getMonth() <= 1) {
 let currentWeek = Number(
     localStorage.getItem("college_currentWeek")
 ) || 1;
+const weekSelect = document.getElementById("weekSelect");
+for (let week = 1; week <= 18; week++) {
+    weekSelect.add(new Option("Week " + week, String(week)));
+}
 
 function validRankingSize(size) {
     return Number.isInteger(size) && size >= 1 && size <= 25;
@@ -541,8 +543,8 @@ const defaultRankingSize = legacySize === 10 ? 10 : 25;
 function sizeKey(season = currentSeason, week = currentWeek) {
     return "college_rankingSize_" + season + "_week_" + week;
 }
-function loadRankingSize(fallback = defaultRankingSize) {
-    const size = Number(localStorage.getItem(sizeKey()));
+function loadRankingSize(week = currentWeek, fallback = defaultRankingSize) {
+    const size = Number(localStorage.getItem(sizeKey(currentSeason, week)));
     return validRankingSize(size) ? size : fallback;
 }
 let rankingSize = loadRankingSize();
@@ -551,15 +553,15 @@ let rankingSize = loadRankingSize();
 // Each week has its own visible ranking count.
 const EMPTY_RANKINGS = Array(25).fill(null);
 
-function storageKey() {
+function storageKey(week = currentWeek) {
     return "college_rankings_" +
-        currentSeason + "_week_" + currentWeek;
+        currentSeason + "_week_" + week;
 }
 
-function loadRankings() {
+function loadRankings(week = currentWeek) {
     try {
         const saved = JSON.parse(
-            localStorage.getItem(storageKey())
+            localStorage.getItem(storageKey(week))
         );
 
         if (Array.isArray(saved)) {
@@ -741,8 +743,7 @@ function displayRankings() {
     document.getElementById("weekTitle").textContent =
         "Week " + currentWeek + " Rankings";
 
-    document.getElementById("weekLabel").textContent =
-        "Week " + currentWeek;
+    weekSelect.value = String(currentWeek);
 
     document.getElementById("rankingSizeSelect").value = String(rankingSize);
 
@@ -1080,47 +1081,21 @@ async function restoreBackup(event) {
     finally { input.value=""; }
 }
 
-function nextWeek() {
-    if (currentWeek >= 18) return;
-
+function changeWeek(week) {
+    if (!Number.isInteger(week) || week < 1 || week > 18 || week === currentWeek) return;
     saveRankings();
 
-    const oldRankings = [...rankings];
-    const oldSize = rankingSize;
-
-    currentWeek++;
-    localStorage.setItem(
-        "college_currentWeek", String(currentWeek)
-    );
-
-    const existing = localStorage.getItem(storageKey());
-
-    if (existing) {
-        rankingSize = loadRankingSize();
-        rankings = loadRankings();
-    } else {
-        // Carry the previous week's order and count forward.
-        rankingSize = loadRankingSize(oldSize);
-        rankings = oldRankings;
-        saveRankings();
+    // New weeks inherit the last saved order and count, including playoff sizes.
+    let source = week;
+    while (source > currentWeek && localStorage.getItem(storageKey(source)) === null) {
+        source--;
     }
-
-    displayRankings();
-}
-
-function previousWeek() {
-    if (currentWeek <= 1) return;
-
-    saveRankings();
-
-    currentWeek--;
-
-    localStorage.setItem(
-        "college_currentWeek", String(currentWeek)
-    );
-
-    rankingSize = loadRankingSize();
-    rankings = loadRankings();
+    rankings = loadRankings(source);
+    currentWeek = week;
+    const inheritedSize = source === week ? defaultRankingSize : loadRankingSize(source);
+    rankingSize = loadRankingSize(week, inheritedSize);
+    localStorage.setItem("college_currentWeek", String(week));
+    if (source !== week) saveRankings();
     displayRankings();
 }
 
