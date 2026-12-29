@@ -1219,6 +1219,7 @@ function generateGraphic() {
                 <img
                     class="team-logo"
                     src="${logoUrl}"
+                    data-neon="${siteLink}assets/nfl/neon-glass/${teamAbbreviations[team]}.webp"
                     crossorigin="anonymous"
                     alt="${team} logo"
                 >
@@ -1550,6 +1551,27 @@ function generateGraphic() {
                 .movement-plate.empty {
                     visibility: hidden;
                 }
+
+                /* The Neon Glass artwork includes the entire 275 x 156 card face. */
+                .neon-glass .team-card { background: #05070c !important; border-color: #334155; }
+                .neon-glass .team-logo {
+                    inset: 0;
+                    width: 100%;
+                    height: 100%;
+                    transform: none;
+                    filter: none;
+                }
+                .neon-glass .rank-plate,
+                .neon-glass .movement-plate {
+                    height: 40px;
+                    background: rgba(10, 17, 32, .92);
+                    border-width: 1px;
+                }
+                .neon-glass .rank-plate { width: 46px; }
+                .neon-glass .rank-number { font-size: 29px; }
+                .neon-glass .movement-plate { min-width: 46px; gap: 3px; padding: 4px 6px; }
+                .neon-glass .double-chevron { width: 25px; height: 25px; }
+                .neon-glass .movement-number { font-size: 22px; }
             
                 /* Separate footer outside the original clipped logo card. */
                 .graphic-tile { min-width: 0; }
@@ -1586,6 +1608,29 @@ function generateGraphic() {
             
                 .graphic-options { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 12px; }
                 .graphic-options .graphic-record-toggle { margin: 0; padding: 9px 12px; }
+                .logo-style {
+                    display: flex; align-items: center; justify-content: center; gap: 10px;
+                    margin-top: 14px; color: #cbd5e1; font-size: 14px; font-weight: 600;
+                }
+                .logo-choices {
+                    display: inline-flex; padding: 3px; gap: 3px; border: 1px solid #475569;
+                    border-radius: 10px; background: #0f172a;
+                }
+                .logo-choices label { position: relative; cursor: pointer; }
+                .logo-choices input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+                .logo-choices span {
+                    display: block; padding: 10px 14px; border-radius: 6px;
+                    border: 1px solid transparent; white-space: nowrap;
+                }
+                .logo-choices input:checked + span { background: #243b60; border-color: #6484b4; color: white; }
+                .logo-choices input:focus-visible + span { outline: 2px solid #93c5fd; }
+                .logo-choices input:disabled + span { opacity: .65; cursor: wait; }
+                #logoStatus:not(:empty) { margin: 8px auto 0; color: #cbd5e1; font-size: 14px; }
+                @media (max-width: 480px) {
+                    .logo-choices span { padding: 10px; }
+                    .graphic-options .graphic-record-toggle { padding: 9px 6px; gap: 4px; font-size: 13px; }
+                    .graphic-record-toggle input { margin: 0; }
+                }
                 .hide-arrows .movement-plate { visibility: hidden !important; }
                 .hide-arrows .compact-movement { display: none; }
                 .graphic-site-link { display: none; }
@@ -1607,6 +1652,14 @@ function generateGraphic() {
                     Save Image
                 </button>
 
+                <div class="logo-style" role="radiogroup" aria-labelledby="logoStyleLabel">
+                    <span id="logoStyleLabel">Logo style</span>
+                    <div class="logo-choices">
+                        <label><input type="radio" name="logoStyle" value="regular" checked><span>Regular</span></label>
+                        <label><input type="radio" name="logoStyle" value="neon"><span>Neon Glass</span></label>
+                    </div>
+                </div>
+                <div id="logoStatus" role="status"></div>
                 <div class="graphic-options">
                     <label class="graphic-record-toggle"><input id="includeRecords" type="checkbox"> Include Records</label>
                     <label class="graphic-record-toggle"><input id="includeArrows" type="checkbox" checked> Include Arrows</label>
@@ -1675,31 +1728,73 @@ function generateGraphic() {
                 resizePreview();
 
 
-let preparedGraphicFile = null;
-const recordsToggle = document.getElementById("includeRecords");
+                let preparedGraphicFile = null;
+                const recordsToggle = document.getElementById("includeRecords");
                 const arrowsToggle = document.getElementById("includeArrows");
                 const linkToggle = document.getElementById("includeLink");
-                const graphicToggles = [recordsToggle, arrowsToggle, linkToggle];
-graphicToggles.forEach(toggle => toggle.addEventListener("change", () => {
-    graphic.classList.toggle("show-records", recordsToggle.checked);
+                const logoChoices = Array.from(document.querySelectorAll('input[name="logoStyle"]'));
+                const logoStatus = document.getElementById("logoStatus");
+                const regularLogos = Array.from(graphic.querySelectorAll(".team-logo"));
+                let neonLogos = null;
+                const graphicToggles = [recordsToggle, arrowsToggle, linkToggle, ...logoChoices];
+                const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+                const share = document.getElementById("shareButton");
+                const download = document.getElementById("downloadButton");
+
+                async function changeLogos(useNeon) {
+                    if (useNeon && !neonLogos) {
+                        // Keep the complete regular set visible until every replacement is ready.
+                        logoStatus.textContent = "Loading Neon Glass…";
+                        graphicToggles.forEach(control => control.disabled = true);
+                        download.disabled = true;
+                        share.disabled = true;
+                        try {
+                            neonLogos = await Promise.all(regularLogos.map(async regular => {
+                                const image = new Image();
+                                image.className = regular.className;
+                                image.alt = regular.alt;
+                                image.crossOrigin = "anonymous";
+                                image.src = regular.dataset.neon;
+                                await image.decode();
+                                return image;
+                            }));
+                            logoStatus.textContent = "";
+                        } catch {
+                            logoChoices[0].checked = true;
+                            logoStatus.textContent = "Neon Glass couldn't load. Regular is still selected. Try again.";
+                            return false;
+                        } finally {
+                            graphicToggles.forEach(control => control.disabled = false);
+                            download.disabled = false;
+                            share.disabled = !preparedGraphicFile;
+                        }
+                    }
+                    const images = useNeon ? neonLogos : regularLogos;
+                    graphic.querySelectorAll(".team-logo").forEach((image, i) => image.replaceWith(images[i]));
+                    graphic.classList.toggle("neon-glass", useNeon);
+                    return true;
+                }
+
+                graphicToggles.forEach(toggle => toggle.addEventListener("change", async () => {
+                    if (toggle.name === "logoStyle" && !await changeLogos(toggle.value === "neon")) return;
+                    graphic.classList.toggle("show-records", recordsToggle.checked);
                     graphic.classList.toggle("hide-arrows", !arrowsToggle.checked);
                     graphic.classList.toggle("show-link", linkToggle.checked);
-    resizePreview();
-    preparedGraphicFile = null;
-    const share = document.getElementById("shareButton");
-    share.disabled = true;
-    if (isIOS) { share.textContent = "Preparing Image..."; downloadGraphic(); }
-}));
-const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+                    resizePreview();
+                    preparedGraphicFile = null;
+                    share.disabled = true;
+                    if (isIOS) {
+                        share.textContent = "Preparing Image...";
+                        downloadGraphic();
+                    }
+                }));
 
-if (isIOS) {
-    document.getElementById("downloadButton").style.display = "none";
-    document.getElementById("shareButton").style.display = "inline-block";
-    document.getElementById("shareButton").textContent = "Preparing Image...";
-
-    // Prepare the image when the graphic opens.
-    downloadGraphic();
-}
+                if (isIOS) {
+                    download.style.display = "none";
+                    share.style.display = "inline-block";
+                    share.textContent = "Preparing Image...";
+                    downloadGraphic();
+                }
 
 
 
@@ -1779,13 +1874,8 @@ function shareGraphic() {
                                 windowWidth: 1260
                             });
 
-                            const link = document.createElement("a");
-                            link.download =
-                                "NFL-Power-Rankings-Week-${currentWeek}.png";
-                            
-                            link.href = canvas.toDataURL("image/png");
-
-                            if (/iPhone|iPad|iPod/.test(navigator.userAgent)) {
+                            const fileName = "NFL-Power-Rankings-Week-${currentWeek}.png";
+                            if (isIOS) {
                                 const blob = await new Promise(resolve =>
                                     canvas.toBlob(resolve, "image/png")
                                 );
@@ -1794,19 +1884,15 @@ function shareGraphic() {
                                     throw new Error("Could not prepare the PNG.");
                                 }
 
-                                preparedGraphicFile = new File(
-                                    [blob],
-                                    "NFL-Power-Rankings-Week-${currentWeek}.png",
-                                    { type: "image/png" }
-                                );
-                                document.getElementById("shareButton").disabled = false;
-                                document.getElementById("shareButton").textContent = "Save Image";
-                                document.getElementById("shareButton").style.display = "inline-block";
-                                link.remove();
+                                preparedGraphicFile = new File([blob], fileName, { type: "image/png" });
+                                share.disabled = false;
+                                share.textContent = "Save Image";
                                 return;
-}
+                            }
 
-
+                            const link = document.createElement("a");
+                            link.download = fileName;
+                            link.href = canvas.toDataURL("image/png");
                             document.body.appendChild(link);
                             link.click();
                             try { window.opener?.trackRankingsEvent?.('graphic_downloaded'); } catch (_) {}
