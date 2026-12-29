@@ -30,6 +30,7 @@
 
 
      <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"NBA Power Rankings Maker","url":"https://powerrankings.github.io/sports/nba.html","description":"Rank all 30 NBA teams, save rankings by date, track changes and download custom power rankings graphics.","applicationCategory":"SportsApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":0,"priceCurrency":"USD"}}</script>
 </head>
 <body>
 <nav class="sport-tabs" aria-label="Sports"><a href="./" aria-label="NFL Power Rankings Maker" title="NFL Power Rankings Maker">NFL</a><a href="college.html" aria-label="College Football Power Rankings Maker" title="College Football Power Rankings Maker">CFB</a><a href="nba.html" aria-label="NBA Power Rankings Maker" title="NBA Power Rankings Maker" aria-current="page">NBA</a></nav>
@@ -1194,4 +1195,10 @@ async function updateTeamRecords(){const request=++recordRequest,season=currentS
 setInterval(()=>{if(!document.hidden)updateTeamRecords();},300000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)updateTeamRecords();});
 const seasonSelect=document.getElementById('seasonSelect');for(let y=2026;y<=Math.max(2030,activeSeason);y++){const o=new Option(seasonLabel(y),y);seasonSelect.add(o);}seasonSelect.value=String(currentSeason);changeSeason();if(window.lucide)lucide.createIcons();
-</script></body></html>
+</script>
+<section id="about-ranking-tool" aria-label="About this ranking maker" style="max-width:760px;margin:32px auto 24px;padding:16px;text-align:center;color:#aabbd3;font:14px/1.6 Arial,sans-serif;">
+<h2 style="font:600 20px/1.3 Arial,sans-serif;color:inherit;margin:0 0 8px;">Create your own NBA power rankings</h2>
+<p>Rank all 30 NBA teams, save rankings by date, track changes and download custom power rankings graphics. Free to use in your browser.</p>
+<nav aria-label="Other sports ranking makers"><a style="color:#a9ceff;margin:0 8px;display:inline-block;" href="./">NFL Power Rankings Maker</a> <a style="color:#a9ceff;margin:0 8px;display:inline-block;" href="college.html">College Football Top 25 Maker</a></nav>
+</section>
+</body></html>
